@@ -1,0 +1,103 @@
+<?php
+declare(strict_types=1);
+
+$requiredLevel = $requiredLevel ?? 'user';
+require_once __DIR__ . '/../../layout.php';
+boot();
+$user = require_login($requiredLevel);
+$style = $style ?? 'User/Topup/index.css';
+$base = $user['level'] === 'admin' ? 'Admin' : 'User';
+
+$orders = rows(
+    'SELECT * FROM topup WHERE ID = ? ORDER BY Tanggal_Pembelian DESC, ID_TOPUP DESC',
+    [(int) $user['id']]
+);
+$total = 0.0;
+foreach ($orders as $item) {
+    $total += (float) $item['Price'];
+}
+
+doc_head('Pesanan', '', [$style]);
+app_nav('orders');
+?>
+<main class="site-main">
+    <div class="wrap">
+        <section class="page-head">
+            <div>
+                <p class="eyebrow">Riwayat transaksi</p>
+                <h1>Pesananmu.</h1>
+                <p>Semua top up yang pernah dibuat dari akun ini, lengkap dengan ID game dan total harga.</p>
+            </div>
+            <div class="page-head__actions">
+                <div class="order-stats">
+                    <span><strong><?= count($orders) ?></strong> pesanan</span>
+                    <span><strong><?= e(rupiah($total)) ?></strong> total</span>
+                </div>
+            </div>
+        </section>
+        <?= flash_html() ?>
+
+        <?php if ($orders === []): ?>
+            <section class="empty-state">
+                <h2>Belum ada pesanan</h2>
+                <p>Pesanan yang kamu buat akan muncul di sini. Mulai dengan memilih game di katalog.</p>
+                <a class="btn" href="<?= e(url($base . '/nextpage.php')) ?>">Buka katalog</a>
+            </section>
+        <?php else: ?>
+            <section class="table-card">
+                <div class="table-wrap">
+                    <table class="data-table data-table--orders">
+                        <thead>
+                            <tr>
+                                <th>Pesanan</th>
+                                <th>Game</th>
+                                <th>ID Game</th>
+                                <th>Jumlah</th>
+                                <th>Total</th>
+                                <th>Aksi</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <?php foreach ($orders as $order): ?>
+                                <?php
+                                $orderId = (int) $order['ID_TOPUP'];
+                                $image = image_url($order['Image_path'] ?? '');
+                                $detailUrl = url($base . '/Penjelasan/flapybird.php?id=' . (int) $order['ID_PIC']);
+                                ?>
+                                <tr>
+                                    <td>
+                                        <span class="cell-mono cell-strong">#<?= $orderId ?></span>
+                                        <span class="order-date"><?= e(tgl($order['Tanggal_Pembelian'] ?? null)) ?></span>
+                                    </td>
+                                    <td>
+                                        <div class="table-product">
+                                            <?php if ($image !== ''): ?>
+                                                <img class="table-thumb" src="<?= e($image) ?>" alt="" width="56" height="40" loading="lazy">
+                                            <?php endif; ?>
+                                            <div>
+                                                <strong><?= e($order['Nama']) ?></strong>
+                                                <a class="order-link" href="<?= e($detailUrl) ?>">Lihat game</a>
+                                            </div>
+                                        </div>
+                                    </td>
+                                    <td class="cell-mono"><?= e($order['User_ID']) ?></td>
+                                    <td><?= e($order['Quantity']) ?> item</td>
+                                    <td class="cell-strong"><?= e(rupiah($order['Price'])) ?></td>
+                                    <td>
+                                        <form class="inline-form" action="<?= e(url($base . '/Topup/delete.php')) ?>" method="post">
+                                            <?= csrf_field() ?>
+                                            <input type="hidden" name="Id_TOPUP" value="<?= $orderId ?>">
+                                            <button class="btn btn--danger" type="submit">Hapus</button>
+                                        </form>
+                                    </td>
+                                </tr>
+                            <?php endforeach; ?>
+                        </tbody>
+                    </table>
+                </div>
+                <p class="table-foot">Menghapus pesanan bersifat permanen dan tidak bisa dibatalkan.</p>
+            </section>
+        <?php endif; ?>
+    </div>
+</main>
+<?php app_foot(); ?>

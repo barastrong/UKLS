@@ -1,64 +1,41 @@
 <?php
-include("../../koneksi.php");
+declare(strict_types=1);
 
-// Check if 'id' parameter is present in the URL
-if (!isset($_GET['id'])) {
-    header('Location: ../Penjelasan/flapybird.php');
-    exit;
+$requiredLevel = $requiredLevel ?? 'user';
+require_once __DIR__ . '/../../layout.php';
+boot();
+$user = require_login($requiredLevel);
+require_post_csrf();
+
+$base = $user['level'] === 'admin' ? 'Admin' : 'User';
+$idRaw = field('id');
+$id = ctype_digit($idRaw) ? (int) $idRaw : 0;
+$ratingRaw = field('rating');
+$rating = ctype_digit($ratingRaw) ? (int) $ratingRaw : 0;
+
+if ($id < 1) {
+    flash('Produk tidak ditemukan.', 'error');
+    redirect($base . '/nextpage.php');
 }
 
-// Get the 'id' parameter from the URL
-$id = $_GET['id'];
-
-// Check if the form has been submitted
-if (isset($_POST['submit'])) {
-    // Validate the rating input as an integer between 1 and 5
-    $rating = filter_input(INPUT_POST, 'rating', FILTER_VALIDATE_INT, array(
-        "options" => array(
-            "min_range" => 1,
-            "max_range" => 5
-        )
-    ));
-
-    // Check if the rating is valid
-    if ($rating === false) {
-        // If the rating is not valid, display an error message
-        echo "Invalid rating. Please submit a rating between 1 and 5.";
-    } else {
-        // Prepare the SQL query to select the current rating of the image
-        $stmt = $mysqli->prepare("SELECT rating FROM images WHERE ID_PIC = ?");
-        // Bind the 'id' parameter to the SQL query
-        $stmt->bind_param('i', $id);
-        // Execute the query
-        $stmt->execute();
-        // Get the result of the query
-        $result = $stmt->get_result();
-        
-        // Check if the image was found
-        if ($row = $result->fetch_assoc()) {
-            // Get the current rating from the result
-            $current_rating = (int)$row['rating'];
-            // Calculate the new rating by adding the submitted rating to the current rating
-            $new_rating = $rating + $current_rating;
-
-            // Prepare the SQL query to update the rating of the image
-            $update_stmt = $mysqli->prepare("UPDATE images SET rating = ? WHERE ID_PIC = ?");
-            // Bind the new rating and the 'id' parameter to the SQL query
-            $update_stmt->bind_param('ii', $new_rating, $id);
-            // Execute the query
-            $update_stmt->execute();
-            
-            // Close the prepared statements
-            $stmt->close();
-            $update_stmt->close();
-
-            // Redirect to flapybird.php to avoid form resubmission
-            header("Location: ../Penjelasan/flapybird.php");
-            exit;
-        } else {
-            // If the image was not found, display an error message
-            echo "Image not found.";
-        }
-    }
+$product = row('SELECT ID_PIC FROM images WHERE ID_PIC = ? LIMIT 1', [$id]);
+if (!$product) {
+    flash('Produk tidak ditemukan.', 'error');
+    redirect($base . '/nextpage.php');
 }
-?>
+
+if ($rating < 1 || $rating > 5) {
+    flash('Penilaian harus berupa angka antara 1 dan 5.', 'error');
+    redirect($base . '/Penjelasan/flapybird.php?id=' . $id);
+}
+
+try {
+    save_rating($id, (int) $user['id'], $rating);
+    flash('Penilaian berhasil disimpan.');
+} catch (RuntimeException $exception) {
+    flash($exception->getMessage(), 'error');
+} catch (mysqli_sql_exception $exception) {
+    flash('Penilaian gagal disimpan. Silakan coba lagi.', 'error');
+}
+
+redirect($base . '/Penjelasan/flapybird.php?id=' . $id);

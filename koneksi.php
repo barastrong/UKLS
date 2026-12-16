@@ -1,19 +1,449 @@
 <?php
-$host = "localhost";
-$userName = "root";
-$passwordDB = "";
-$database = "ukl";
+declare(strict_types=1);
 
-// Membuat koneksi
-$mysqli = mysqli_connect($host, $userName, $passwordDB, $database);
+const DB_HOST = 'localhost';
+const DB_USER = 'root';
+const DB_PASS = '';
+const DB_NAME = 'ukl';
 
-// Memeriksa koneksi
-// if($mysqli){
-//     echo "Koneksi berhasil. </br>";
-// } else{
-//     echo "Koneksi Gagal. </br>";
-// }
+function db(): mysqli
+{
+    static $connection = null;
+    if (!$connection instanceof mysqli) {
+        mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
+        $connection = new mysqli(DB_HOST, DB_USER, DB_PASS, DB_NAME);
+        $connection->set_charset('utf8mb4');
+    }
+    return $connection;
+}
 
-// $mysqli->close();
+function boot(): void
+{
+    if (session_status() === PHP_SESSION_ACTIVE) {
+        return;
+    }
+    $secure = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
+        || (($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https');
+    session_set_cookie_params([
+        'lifetime' => 0,
+        'path' => '/',
+        'secure' => $secure,
+        'httponly' => true,
+        'samesite' => 'Lax',
+    ]);
+    session_start();
+}
 
-?>
+function e(mixed $value): string
+{
+    return htmlspecialchars((string) $value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+}
+
+function text_len(string $value): int
+{
+    return function_exists('mb_strlen') ? mb_strlen($value, 'UTF-8') : strlen($value);
+}
+
+function base_url(): string
+{
+    static $base = null;
+    if ($base !== null) {
+        return $base;
+    }
+    $root = str_replace('\\', '/', __DIR__);
+    $script = str_replace('\\', '/', (string) (realpath($_SERVER['SCRIPT_FILENAME'] ?? '') ?: ($_SERVER['SCRIPT_FILENAME'] ?? '')));
+    $scriptName = str_replace('\\', '/', $_SERVER['SCRIPT_NAME'] ?? '/');
+    $base = '';
+    if ($script !== '' && stripos($script, $root . '/') === 0) {
+        $relative = substr($script, strlen($root));
+        $depth = substr_count(trim($relative, '/'), '/');
+        $dir = str_replace('\\', '/', dirname($scriptName));
+        for ($i = 0; $i < $depth; $i++) {
+            $dir = str_replace('\\', '/', dirname($dir));
+        }
+        $dir = rtrim($dir, '/');
+        if ($dir !== '' && $dir !== '.') {
+            $base = '/' . ltrim($dir, '/');
+        }
+    }
+    return $base;
+}
+
+function url(string $path = ''): string
+{
+    $path = ltrim($path, '/');
+    if ($path === '') {
+        return base_url() !== '' ? base_url() : '/';
+    }
+    $parts = explode('?', $path, 2);
+    $encoded = implode('/', array_map(
+        static fn (string $segment): string => rawurlencode($segment),
+        explode('/', $parts[0])
+    ));
+    $result = base_url() . '/' . $encoded;
+    if (isset($parts[1])) {
+        $result .= '?' . $parts[1];
+    }
+    return $result;
+}
+
+function redirect(string $path): never
+{
+    $location = preg_match('~^https?://~i', $path) ? $path : url($path);
+    header('Location: ' . $location);
+    exit;
+}
+
+function field(string $key, string $default = '', ?array $source = null): string
+{
+    $source = $source ?? $_POST;
+    $value = $source[$key] ?? $default;
+    return is_string($value) ? trim($value) : $default;
+}
+
+function csrf(): string
+{
+    if (empty($_SESSION['csrf']) || !is_string($_SESSION['csrf'])) {
+        $_SESSION['csrf'] = bin2hex(random_bytes(16));
+    }
+    return $_SESSION['csrf'];
+}
+
+function csrf_field(): string
+{
+    return '<input type="hidden" name="csrf" value="' . e(csrf()) . '">';
+}
+
+function require_post_csrf(): void
+{
+    if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'POST') {
+        http_response_code(405);
+        exit('Metode tidak diizinkan.');
+    }
+    $token = $_POST['csrf'] ?? '';
+    if (!is_string($token) || !hash_equals(csrf(), $token)) {
+        http_response_code(419);
+        exit('Sesi formulir kedaluwarsa. Muat ulang halaman lalu coba lagi.');
+    }
+}
+
+function flash(string $message, string $type = 'ok'): void
+{
+    if (session_status() !== PHP_SESSION_ACTIVE) {
+        boot();
+    }
+    $_SESSION['flash'][] = ['msg' => $message, 'type' => $type];
+}
+
+function flash_html(): string
+{
+    $items = $_SESSION['flash'] ?? [];
+    unset($_SESSION['flash']);
+    if (!is_array($items) || $items === []) {
+        return '';
+    }
+    $html = '<div class="flash-stack" aria-live="polite">';
+    foreach ($items as $item) {
+        $type = in_array($item['type'] ?? '', ['ok', 'error', 'info'], true) ? $item['type'] : 'info';
+        $role = $type === 'error' ? 'alert' : 'status';
+        $html .= '<div class="flash flash--' . $type . '" role="' . $role . '">' . e($item['msg'] ?? '') . '</div>';
+    }
+    return $html . '</div>';
+}
+
+function current_user(): ?array
+{
+    static $loaded = false;
+    static $user = null;
+    if ($loaded) {
+        return $user;
+    }
+    $loaded = true;
+    $id = $_SESSION['user']['id'] ?? null;
+    if (!is_int($id) && !(is_string($id) && ctype_digit($id))) {
+        return null;
+    }
+    $row = row(
+        'SELECT ID, Username, Email, Level, Tanggal_Register FROM pengguna WHERE ID = ? LIMIT 1',
+        [(int) $id]
+    );
+    if (!$row) {
+        unset($_SESSION['user']);
+        return null;
+    }
+    $user = [
+        'id' => (int) $row['ID'],
+        'username' => (string) $row['Username'],
+        'email' => $row['Email'] !== null ? (string) $row['Email'] : '',
+        'level' => (string) $row['Level'],
+        'joined' => (string) ($row['Tanggal_Register'] ?? ''),
+    ];
+    return $user;
+}
+
+function require_login(?string $level = null): array
+{
+    $user = current_user();
+    if (!$user) {
+        flash('Silakan masuk terlebih dahulu.', 'error');
+        redirect('index.php');
+    }
+    if ($level !== null && $user['level'] !== $level) {
+        flash('Anda tidak memiliki akses ke halaman tersebut.', 'error');
+        redirect(($user['level'] === 'admin' ? 'Admin' : 'User') . '/nextpage.php');
+    }
+    return $user;
+}
+
+function rupiah(float|int|string $amount): string
+{
+    return 'Rp ' . number_format((float) $amount, 0, ',', '.');
+}
+
+function tgl(?string $datetime): string
+{
+    if (!$datetime) {
+        return '-';
+    }
+    $timestamp = strtotime($datetime);
+    if ($timestamp === false) {
+        return '-';
+    }
+    $months = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+    return date('j', $timestamp) . ' ' . $months[(int) date('n', $timestamp) - 1] . ' ' . date('Y, H:i', $timestamp);
+}
+
+function initial(string $name): string
+{
+    $name = trim($name);
+    if ($name === '') {
+        return '?';
+    }
+    $char = function_exists('mb_substr') ? mb_substr($name, 0, 1, 'UTF-8') : substr($name, 0, 1);
+    return strtoupper($char);
+}
+
+function image_url(?string $path): string
+{
+    if ($path === null || trim($path) === '') {
+        return '';
+    }
+    return url('Admin/Produk/' . ltrim(str_replace('\\', '/', $path), '/'));
+}
+
+function upload_image(array $file): string
+{
+    if (!isset($file['error']) || is_array($file['error'])) {
+        throw new RuntimeException('Berkas gambar tidak valid.');
+    }
+    $code = (int) $file['error'];
+    if ($code === UPLOAD_ERR_NO_FILE) {
+        return '';
+    }
+    if ($code === UPLOAD_ERR_INI_SIZE || $code === UPLOAD_ERR_FORM_SIZE) {
+        throw new RuntimeException('Ukuran gambar melebihi 2 MB.');
+    }
+    if ($code !== UPLOAD_ERR_OK) {
+        throw new RuntimeException('Gambar gagal diunggah. Coba lagi.');
+    }
+    $size = (int) ($file['size'] ?? 0);
+    if ($size <= 0 || $size > 2 * 1024 * 1024) {
+        throw new RuntimeException('Ukuran gambar harus antara 1 byte dan 2 MB.');
+    }
+    $original = (string) ($file['name'] ?? '');
+    $ext = strtolower(pathinfo($original, PATHINFO_EXTENSION));
+    if (!in_array($ext, ['jpg', 'jpeg', 'png'], true)) {
+        throw new RuntimeException('Format gambar harus JPG, JPEG, atau PNG.');
+    }
+    $tmp = (string) ($file['tmp_name'] ?? '');
+    if ($tmp === '' || !is_uploaded_file($tmp)) {
+        throw new RuntimeException('Berkas gambar tidak valid.');
+    }
+    $info = @getimagesize($tmp);
+    if ($info === false || !in_array($info[2] ?? 0, [IMAGETYPE_JPEG, IMAGETYPE_PNG], true)) {
+        throw new RuntimeException('Berkas yang diunggah bukan gambar JPG atau PNG yang valid.');
+    }
+    $dir = __DIR__ . '/Admin/Produk/uploads';
+    if (!is_dir($dir) && !mkdir($dir, 0775, true)) {
+        throw new RuntimeException('Folder upload tidak tersedia.');
+    }
+    $filename = bin2hex(random_bytes(8)) . '.' . $ext;
+    if (!move_uploaded_file($tmp, $dir . '/' . $filename)) {
+        throw new RuntimeException('Gambar gagal disimpan.');
+    }
+    return 'uploads/' . $filename;
+}
+
+function delete_upload(?string $path): void
+{
+    if ($path === null || trim($path) === '') {
+        return;
+    }
+    $base = realpath(__DIR__ . '/Admin/Produk/uploads');
+    $full = realpath(__DIR__ . '/Admin/Produk/' . ltrim(str_replace('\\', '/', $path), '/'));
+    if ($base !== false && $full !== false && stripos($full, $base . DIRECTORY_SEPARATOR) === 0 && is_file($full)) {
+        @unlink($full);
+    }
+}
+
+function stmt(string $sql, array $params = []): mysqli_stmt
+{
+    $statement = db()->prepare($sql);
+    if ($params === []) {
+        $statement->execute();
+    } else {
+        $statement->execute($params);
+    }
+    return $statement;
+}
+
+function rows(string $sql, array $params = []): array
+{
+    $statement = stmt($sql, $params);
+    $result = $statement->get_result();
+    $data = $result->fetch_all(MYSQLI_ASSOC);
+    $statement->close();
+    return $data;
+}
+
+function row(string $sql, array $params = []): ?array
+{
+    $statement = stmt($sql, $params);
+    $result = $statement->get_result();
+    $data = $result->fetch_assoc();
+    $statement->close();
+    return $data ?: null;
+}
+
+function exec_sql(string $sql, array $params = []): int
+{
+    $statement = stmt($sql, $params);
+    $insertId = (int) db()->insert_id;
+    $affected = (int) $statement->affected_rows;
+    $statement->close();
+    return $insertId > 0 ? $insertId : $affected;
+}
+
+function price_input(mixed $raw): float
+{
+    $value = is_string($raw) || is_numeric($raw) ? trim((string) $raw) : '';
+    if ($value === '' || !is_numeric($value)) {
+        throw new RuntimeException('Harga harus berupa angka.');
+    }
+    $price = (float) $value;
+    if ($price <= 0) {
+        throw new RuntimeException('Harga harus lebih dari 0.');
+    }
+    if ($price > 99999999.99) {
+        throw new RuntimeException('Harga maksimal Rp 99.999.999,99.');
+    }
+    return round($price, 2);
+}
+
+function product_input(array $source): array
+{
+    $product = [
+        'nama' => field('nama', '', $source),
+        'penjelasan' => field('penjelasan', '', $source),
+        'penjelasan0' => field('penjelasan0', '', $source),
+        'display' => field('display', '', $source),
+        'penjelasan2' => field('penjelasan2', '', $source),
+        'display2' => field('display2', '', $source),
+        'penjelasan3' => field('penjelasan3', '', $source),
+        'display3' => field('display3', '', $source),
+        'penjelasan4' => field('penjelasan4', '', $source),
+    ];
+    $required = [
+        'nama' => ['Nama game', 255],
+        'penjelasan' => ['Deskripsi singkat', 550],
+        'penjelasan0' => ['Paragraf pembuka', 550],
+    ];
+    foreach ($required as $key => [$label, $limit]) {
+        if ($product[$key] === '') {
+            throw new RuntimeException($label . ' wajib diisi.');
+        }
+        if (text_len($product[$key]) > $limit) {
+            throw new RuntimeException($label . ' maksimal ' . $limit . ' karakter.');
+        }
+    }
+    $optional = [
+        'display' => ['Label bagian 1', 150],
+        'display2' => ['Label bagian 2', 150],
+        'display3' => ['Label bagian 3', 150],
+        'penjelasan2' => ['Isi bagian 1', 550],
+        'penjelasan3' => ['Isi bagian 2', 550],
+        'penjelasan4' => ['Isi bagian 3', 550],
+    ];
+    foreach ($optional as $key => [$label, $limit]) {
+        if (text_len($product[$key]) > $limit) {
+            throw new RuntimeException($label . ' maksimal ' . $limit . ' karakter.');
+        }
+    }
+    $product['price'] = price_input($source['price'] ?? '');
+    return $product;
+}
+
+function rating_stats(int $picId, ?int $userId = null): array
+{
+    $summary = row('SELECT COUNT(*) AS total, AVG(rating) AS avg_rating FROM ratings WHERE ID_PIC = ?', [$picId]);
+    $count = (int) ($summary['total'] ?? 0);
+    $average = $count > 0 ? (float) $summary['avg_rating'] : null;
+    $mine = null;
+    if ($userId !== null) {
+        $mineRow = row('SELECT rating FROM ratings WHERE ID_PIC = ? AND ID = ? LIMIT 1', [$picId, $userId]);
+        if ($mineRow) {
+            $mine = (int) $mineRow['rating'];
+        }
+    }
+    return ['avg' => $average, 'count' => $count, 'mine' => $mine];
+}
+
+function save_rating(int $picId, int $userId, int $rating): void
+{
+    if ($rating < 1 || $rating > 5) {
+        throw new RuntimeException('Penilaian harus antara 1 dan 5.');
+    }
+    exec_sql(
+        'INSERT INTO ratings (ID_PIC, ID, rating) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE rating = VALUES(rating)',
+        [$picId, $userId, $rating]
+    );
+}
+
+function place_order(int $userId, int $picId, int $gameId, int $qty, string $email): int
+{
+    if ($gameId < 1 || $gameId > 2147483647) {
+        throw new RuntimeException('ID Game harus berupa angka antara 1 dan 2147483647.');
+    }
+    if ($qty < 1 || $qty > 99) {
+        throw new RuntimeException('Jumlah pembelian harus antara 1 dan 99.');
+    }
+    $email = trim($email);
+    if ($email !== '' && (!filter_var($email, FILTER_VALIDATE_EMAIL) || text_len($email) > 250)) {
+        throw new RuntimeException('Format email tidak valid.');
+    }
+    $product = row('SELECT ID_PIC, Nama, Image_path, Price FROM images WHERE ID_PIC = ? LIMIT 1', [$picId]);
+    if (!$product) {
+        throw new RuntimeException('Produk tidak ditemukan.');
+    }
+    $total = round((float) $product['Price'] * $qty, 2);
+    if ($total > 99999999.99) {
+        throw new RuntimeException('Total pesanan melebihi batas harga.');
+    }
+    $orderId = exec_sql(
+        'INSERT INTO topup (ID_PIC, Nama, User_ID, Email, Quantity, Image_path, ID, Price) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+        [
+            $picId,
+            $product['Nama'],
+            $gameId,
+            $email,
+            (string) $qty,
+            (string) ($product['Image_path'] ?? ''),
+            $userId,
+            number_format($total, 2, '.', ''),
+        ]
+    );
+    if ($orderId <= 0) {
+        throw new RuntimeException('Pesanan gagal disimpan.');
+    }
+    return $orderId;
+}

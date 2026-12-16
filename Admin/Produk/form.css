@@ -1,0 +1,69 @@
+.product-form .form-layout {
+    align-items: start;
+}
+
+.product-form .form-section__head h2 {
+    margin-bottom: 5px;
+}
+
+.product-form .field textarea {
+    min-height: 96px;
+}
+
+.product-form .section-block {
+    gap: 12px;
+}
+
+.product-form .section-block h3 {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    color: var(--ink);
+    font-family: var(--display);
+    font-size: 0.82rem;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+}
+
+.product-form .section-block h3::before {
+    content: '';
+    width: 8px;
+    height: 8px;
+    flex-shrink: 0;
+    border-radius: 2px;
+    background: var(--coral);
+    box-shadow: 0 0 12px rgba(255, 99, 132, 0.45);
+    transform: rotate(45deg);
+}
+
+.product-form .field-optional {
+    color: var(--muted);
+    font-weight: 500;
+    letter-spacing: 0;
+    text-transform: none;
+}
+
+.product-form .form-actions {
+    padding-top: 4px;
+}
+
+.product-media .current-image img {
+    aspect-ratio: 16 / 10;
+}
+
+.product-media .current-image img {
+    border-color: rgba(255, 99, 132, 0.3);
+    box-shadow: 5px 5px 0 rgba(255, 99, 132, 0.14);
+}
+
+.product-form .form-aside .form-section {
+    gap: 14px;
+}
+
+.product-form .form-aside .form-section::before {
+    background: var(--coral);
+}
+
+.product-form .form-aside .form-hint {
+    margin: 0;
+}

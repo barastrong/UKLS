@@ -1,0 +1,92 @@
+.user-chips {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.user-chips span {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 6px;
+    padding: 9px 14px;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: rgba(16, 21, 47, 0.82);
+    color: var(--muted);
+    font-size: 0.64rem;
+    font-weight: 600;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    white-space: nowrap;
+}
+
+.user-chips strong {
+    font-family: var(--display);
+    font-size: 0.72rem;
+    font-weight: 700;
+    color: var(--coral);
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0;
+    text-transform: none;
+}
+
+.user-chips span:nth-child(2) strong {
+    color: var(--cyan);
+}
+
+.data-table--users {
+    min-width: 800px;
+}
+
+.table-user {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 190px;
+}
+
+.table-user .avatar {
+    width: 36px;
+    height: 36px;
+    border-radius: 11px;
+    font-size: 0.78rem;
+}
+
+.table-user strong {
+    display: block;
+    color: var(--ink);
+    font-size: 0.86rem;
+    line-height: 1.25;
+    overflow-wrap: anywhere;
+}
+
+.table-user small {
+    display: block;
+    margin-top: 2px;
+    color: var(--muted);
+    font-size: 0.73rem;
+    line-height: 1.35;
+    overflow-wrap: anywhere;
+}
+
+.data-table td .badge + .badge {
+    margin-left: 4px;
+}
+
+.user-form-wrap {
+    width: min(760px, 100%);
+    margin-inline: auto;
+}
+
+@media (max-width: 520px) {
+    .user-chips {
+        width: 100%;
+    }
+
+    .user-chips span {
+        flex: 1;
+        justify-content: center;
+        padding-inline: 10px;
+    }
+}

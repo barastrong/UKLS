@@ -1,144 +1,72 @@
-@import url(https://fonts.googleapis.com/css?family=Poppins:300);
-*{
-    margin: 0;
-    padding: 0;
-    box-sizing: border-box;
-    font-family: sans-serif;
+@import url('login.css');
+
+.auth-card--wide {
+    width: min(100%, 500px);
 }
-body{
+
+.auth-card--wide::before {
+    content: 'NEW PLAYER';
+    background: var(--coral);
+    box-shadow: 3px 3px 0 rgba(92, 236, 255, 0.5);
+    color: #1c050d;
+}
+
+.auth-card .form-grid {
+    gap: 14px;
+}
+
+.auth-card .field input {
+    background: rgba(6, 9, 25, 0.82);
+}
+
+.auth-steps {
+    counter-reset: auth-step;
     display: flex;
-    justify-content: center;
     align-items: center;
-    min-height: 100vh;
-    background-image: url(img.jpg);
-    background-position: center;
-    background-size: cover;
-}
-.wrapper{
-    width: 420px;
-    backdrop-filter: blur(30px);
-    color: white;
-
-    padding: 30px 40px;
-}
-.wrapper h1{
-    text-align: center;
-    font-size: 36px;
-}
-.wrapper .input-box{
-    position: relative;
-    width: 100%;
-    height: 50px;
-    margin: 30px 0;
-}
-.input-box input{
-    width: 100%;
-    height: 100%;
-    background: transparent;
-    border:transparent;
-    outline: transparent;
-    border: 2px solid rgba(255, 255, 255, .2);
-    border-radius: 40px;
-    font-size: 16px;
-    color: white;
-    padding: 20px 45px 20px 20px;
-}
-button a{
-    text-decoration: none;
-    color: black;
-}
-.input-box input::placeholder{
-    color: white;
-}
-.input-box box-icon{
-    position: absolute;
-    right: 15px;
-    top: 50%;
-    transform: translateY(-50%);
-    font-size: 20px;
-}
-.wrapper .remember-forgot{
-    display: flex;
-    justify-content: space-between;
-    font-size: 14.5px;
-    margin: -35px 0 15px;
-}
-.remember-forgot label input{
-    accent-color: white;
-    margin-right: 3px;
-
-}
-.remember-forgot a{
-    color: white;
-    text-decoration: none;
-}
-.remember-forgot a:hover{
-    text-decoration: underline;
-}
-.wrapper .btn{
-    width: 100%;
-    height: 45px;
-    background-color: white;
-    border: none;
-    outline: none;
-    border-radius: 40px;
-    box-shadow: 0 0 10px rgba(0, 0, 0, .1);
-    cursor: pointer;
-    font-size: 16px;
-    color: #333;
-    font-weight: 600;
-}
-.wrapper .register-link{
-    font-size: 14.5px;
-    text-align: center;
-    margin: 20px 0 15px;
-}
-.register-link p a{
-    color: white;
-    text-decoration: none;
-    font-weight: 600;
-}
-.register-link p a:hover{
-    text-decoration: underline;
-}
-.success-message {
-    color: green;
-    text-align: center;
-    padding: 10px;
-    background-color: #d4edda;
-    border: 1px solid #c3e6cb;
-    border-radius: 5px;
-    margin-bottom: 10px;
+    gap: 9px;
+    flex-wrap: wrap;
+    margin: 0;
+    padding: 18px 0 0;
+    list-style: none;
+    border-top: 1px dashed rgba(151, 164, 255, 0.28);
+    color: var(--ink-soft);
+    font-size: 0.6rem;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
 }
 
-.error-message {
-    color: red;
-    text-align: center;
-    padding: 10px;
-    background-color: #f8d7da;
-    border: 1px solid #f5c6cb;
-    border-radius: 5px;
-    margin-bottom: 10px;
-}
-/* Role select */
-.role select {
-    width: 100%;
-    padding: 10px;
-    border: 2px solid rgba(255, 255, 255, .2);
-    border-radius: 15px;
-    appearance: none;
-    color: white;
-    background: transparent;
-    transition: border 0.3s;
-    margin-bottom: 20px;
+.auth-steps li {
+    counter-increment: auth-step;
 }
 
-.role select:focus {
-    border-color: #007bff;
+.auth-steps li::before {
+    content: '0' counter(auth-step);
+    display: inline-grid;
+    place-items: center;
+    min-width: 22px;
+    height: 22px;
+    padding: 0 5px;
+    border-radius: 7px;
+    background: var(--lime);
+    color: #070a1c;
+    font-family: var(--display);
+    font-size: 0.52rem;
+    font-weight: 800;
+    letter-spacing: 0;
 }
 
-.role select option {
-    padding: 10px;
-    background: transparent;
-    color: black; /* Ensuring options text is visible */
+.auth-steps li:nth-child(2)::before {
+    background: var(--cyan);
+}
+
+.auth-steps li:nth-child(3)::before {
+    background: var(--coral);
+    color: #1c050d;
+}
+
+@media (max-width: 520px) {
+    .auth-card .form-grid {
+        grid-template-columns: 1fr;
+    }
 }

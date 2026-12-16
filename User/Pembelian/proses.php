@@ -1,44 +1,52 @@
 <?php
-session_start();
-include '../../koneksi.php';
+declare(strict_types=1);
 
-if (isset($_SESSION['ID'])) {
-    $user_id = $_SESSION['ID'];
+$requiredLevel = $requiredLevel ?? 'user';
+require_once __DIR__ . '/../../layout.php';
+boot();
+$user = require_login($requiredLevel);
+require_post_csrf();
 
-    if (isset($_POST['Submit'])) {
-        $product_id = $_POST['id_produk'];
-        $quantity = $_POST['jumlah'];
-        $usern = $_POST['Id_Game'];
-        $email = $_POST['email'];
+$base = $user['level'] === 'admin' ? 'Admin' : 'User';
+$idRaw = field('id_produk');
+$productId = ctype_digit($idRaw) ? (int) $idRaw : 0;
 
-        // Query untuk mendapatkan harga produk
-        $query = "SELECT Price, Image_path, Nama FROM images WHERE ID_PIC = $product_id";
-        $result = mysqli_query($mysqli, $query);
-        $row = mysqli_fetch_assoc($result);
-        $price = $row['Price'];
-        $image = $row['Image_path'];
-        $nama_img = $row['Nama'];
-
-        // Hitung total harga   
-        $total_price = $price * $quantity;
-
-        // Simpan order ke dalam database
-        $insert_query = "INSERT INTO topup (ID_PIC, Nama, User_ID, Email, Quantity, Image_path, ID, Price)
-                         VALUES ('$product_id', '$nama_img', '$usern', '$email', '$quantity', '$image', '$user_id', '$total_price')";
-        if (mysqli_query($mysqli, $insert_query)) {
-            // Ambil ID pesanan terakhir yang dimasukkan
-            $orderID = mysqli_insert_id($mysqli);
-            // Simpan ID pesanan di sesi
-            $_SESSION['ID_TOPUP'] = $orderID;
-            echo "<script>alert('Order successfully submitted!');</script>";
-            header("Refresh: 1.2;url=success.php");
-        } else {
-            echo "Error: " . $insert_query . "<br>" . mysqli_error($mysqli);
-        }
-    } else {
-        echo "No data submitted.";
-    }
-} else {
-    echo "Session ID not set.";
+if ($productId < 1) {
+    flash('Produk tidak ditemukan.', 'error');
+    redirect($base . '/nextpage.php');
 }
-?>
+
+$product = row('SELECT ID_PIC FROM images WHERE ID_PIC = ? LIMIT 1', [$productId]);
+if (!$product) {
+    flash('Produk tidak ditemukan.', 'error');
+    redirect($base . '/nextpage.php');
+}
+
+$gameIdRaw = field('Id_Game');
+$qtyRaw = field('jumlah');
+$email = field('email');
+if ($email === '') {
+    $email = $user['email'];
+}
+
+if (!ctype_digit($gameIdRaw)) {
+    flash('ID Game harus berupa angka bulat positif.', 'error');
+    redirect($base . '/Pembelian/index.php?id=' . $productId);
+}
+if (!ctype_digit($qtyRaw)) {
+    flash('Jumlah pembelian harus berupa angka bulat.', 'error');
+    redirect($base . '/Pembelian/index.php?id=' . $productId);
+}
+
+try {
+    $orderId = place_order((int) $user['id'], $productId, (int) $gameIdRaw, (int) $qtyRaw, $email);
+    $_SESSION['last_order'] = $orderId;
+    flash('Pesanan berhasil dibuat.');
+    redirect($base . '/Pembelian/success.php');
+} catch (RuntimeException $exception) {
+    flash($exception->getMessage(), 'error');
+    redirect($base . '/Pembelian/index.php?id=' . $productId);
+} catch (mysqli_sql_exception $exception) {
+    flash('Pesanan gagal disimpan. Silakan coba lagi.', 'error');
+    redirect($base . '/Pembelian/index.php?id=' . $productId);
+}

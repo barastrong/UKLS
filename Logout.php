@@ -1,8 +1,21 @@
 <?php
-session_start();
+declare(strict_types=1);
+
+require_once __DIR__ . '/koneksi.php';
+boot();
+require_post_csrf();
+
+$_SESSION = [];
+if (ini_get('session.use_cookies')) {
+    $params = session_get_cookie_params();
+    setcookie(session_name(), '', [
+        'expires' => time() - 42000,
+        'path' => $params['path'] ?: '/',
+        'domain' => $params['domain'] ?? '',
+        'secure' => (bool) ($params['secure'] ?? false),
+        'httponly' => true,
+        'samesite' => 'Lax',
+    ]);
+}
 session_destroy();
-echo "<script>
-    alert('Omedetōgozaimasu, Anda Telah Logout');
-    window.location.href = 'index.php';
-</script>";
-?>
+redirect('index.php');

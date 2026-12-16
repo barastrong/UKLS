@@ -1,0 +1,13 @@
+@import url('../../User/Topup/index.css');
+
+.data-table--admin-orders {
+    min-width: 1060px;
+}
+
+.order-user {
+    display: block;
+    color: var(--ink);
+    font-size: 0.86rem;
+    font-weight: 600;
+    line-height: 1.25;
+}

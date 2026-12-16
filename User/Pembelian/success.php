@@ -1,92 +1,91 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Order Success</title>
-    <link
-      rel="icon"
-      href="https://static.republika.co.id/uploads/images/inpicture_slide/poster-solo-leveling-webcomic-yang-akan-diadaptasi-menjadi_220706173845-217.png"
-    />
-    <style>
-        /* Style the body to use Flexbox */
-/* Style the body to use Flexbox */
-body {
-    display: flex;
-    justify-content: center; /* Center horizontally */
-    align-items: center; /* Center vertically */
-    height: 100vh; /* Full viewport height */
-    margin: 0; /* Remove default margin */
-    font-family: Arial, sans-serif; /* Optional: improve font appearance */
-    background-color: #f4f4f4; /* Optional: set background color */
+<?php
+declare(strict_types=1);
+
+$requiredLevel = $requiredLevel ?? 'user';
+require_once __DIR__ . '/../../layout.php';
+boot();
+$user = require_login($requiredLevel);
+$style = $style ?? 'User/Pembelian/index.css';
+$base = $user['level'] === 'admin' ? 'Admin' : 'User';
+
+$orderId = isset($_SESSION['last_order']) ? (int) $_SESSION['last_order'] : 0;
+if ($orderId < 1) {
+    flash('Tidak ada pesanan untuk ditampilkan.', 'info');
+    redirect($base . '/Topup/index.php');
 }
 
-/* Style the success message container */
-.success-message {
-    border: 1px solid #ccc;
-    padding: 20px; /* Increase padding for better appearance */
-    max-width: 500px;
-    background-color: #fff; /* Optional: set background color */
-    text-align: left; /* Align text to the left for readability */
-    box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1); /* Optional: add box shadow for depth */
+$order = row('SELECT * FROM topup WHERE ID_TOPUP = ? AND ID = ? LIMIT 1', [$orderId, (int) $user['id']]);
+if (!$order) {
+    flash('Pesanan tidak ditemukan.', 'error');
+    redirect($base . '/Topup/index.php');
 }
 
-/* Style the list */
-ul {
-    list-style-type: none;
-    padding: 0;
-}
+$image = image_url($order['Image_path'] ?? '');
+$ordersUrl = url($base . '/Topup/index.php');
+$catalogUrl = url($base . '/nextpage.php');
+$detailUrl = url($base . '/Penjelasan/flapybird.php?id=' . (int) $order['ID_PIC']);
 
-img {
-    max-width: 50%;
-    height: auto;
-}
-
-/* Style list items */
-li {
-    margin-bottom: 10px; /* Increase margin for better spacing */
-}
-
-h2 {
-    text-align: center; /* Center align the heading */
-    margin-bottom: 20px; /* Optional: add margin below heading */
-}
-    </style>
-</head>
-<body>
-    <div class="success-message">
-    <h2>Order Successful!</h2>
-        <p>Thank you for your order. Your order has been successfully placed.</p>
-        <p>Your order details:</p>
-        <ul>
-            <?php
-            include '../../koneksi.php';
-            session_start();
-
-            // Ambil ID pesanan dari variabel sesi
-            if (isset($_SESSION['ID_TOPUP'])) {
-                $orderID = $_SESSION['ID_TOPUP'];
-
-                // Query untuk mengambil detail pesanan berdasarkan ID pesanan
-                $query = "SELECT * FROM topup WHERE ID_TOPUP = '$orderID'";
-                $result = mysqli_query($mysqli, $query);
-
-                if ($result && mysqli_num_rows($result) > 0) {
-                    $order = mysqli_fetch_assoc($result);
-                    echo "<img src='../../Admin/Add Produk/{$order['Image_path']}'>";
-                    echo "<li><strong>Order ID:</strong> {$order['ID_TOPUP']}</li>";
-                    echo "<li><strong>Product Name:</strong> {$order['Nama']}</li>";
-                    echo "<li><strong>ID Game:</strong> {$order['User_ID']}</li>";
-                    echo "<li><strong>Your Email:</strong> {$order['Email']}</li>";
-                    echo "<li><strong>Jmlah Pembelian:</strong> {$order['Quantity']}</li>";
-                    echo "<li><strong>Total Harga:</strong> Rp.{$order['Price']}</li>";
-                    echo "<li><strong>Order Date:</strong> {$order['Tanggal_Pembelian']}</li>";
-                    header("Refresh: 5; url=../nextpage.php");
-                } else {
-                    echo "<script>aler('Your Order not found!')</script>";
-                }}
-            ?>
-        </ul>
+doc_head('Pesanan berhasil', 'checkout-page', [$style]);
+app_nav('orders');
+?>
+<main class="site-main">
+    <div class="wrap">
+        <section class="receipt">
+            <div class="receipt-head">
+                <p class="eyebrow">Pesanan tercatat</p>
+                <h1>Terima kasih, pesananmu sudah masuk.</h1>
+                <p class="lead">Simpan nomor pesanan berikut. Kamu bisa melihat riwayat lengkap di halaman pesanan.</p>
+            </div>
+            <?= flash_html() ?>
+            <div class="receipt-grid">
+                <div class="receipt-card">
+                    <div class="receipt-product">
+                        <?php if ($image !== ''): ?>
+                            <img src="<?= e($image) ?>" alt="Gambar <?= e($order['Nama']) ?>" width="120" height="76">
+                        <?php endif; ?>
+                        <div>
+                            <span>Game</span>
+                            <h2><a href="<?= e($detailUrl) ?>"><?= e($order['Nama']) ?></a></h2>
+                        </div>
+                    </div>
+                    <dl class="receipt-list">
+                        <div>
+                            <dt>Nomor pesanan</dt>
+                            <dd class="cell-mono">#<?= (int) $order['ID_TOPUP'] ?></dd>
+                        </div>
+                        <div>
+                            <dt>ID Game</dt>
+                            <dd class="cell-mono"><?= e($order['User_ID']) ?></dd>
+                        </div>
+                        <div>
+                            <dt>Email</dt>
+                            <dd><?= e($order['Email'] !== null && $order['Email'] !== '' ? $order['Email'] : '-') ?></dd>
+                        </div>
+                        <div>
+                            <dt>Jumlah</dt>
+                            <dd><?= e($order['Quantity']) ?> item</dd>
+                        </div>
+                        <div>
+                            <dt>Tanggal</dt>
+                            <dd><?= e(tgl($order['Tanggal_Pembelian'] ?? null)) ?></dd>
+                        </div>
+                    </dl>
+                    <div class="receipt-total">
+                        <span>Total</span>
+                        <strong><?= e(rupiah($order['Price'])) ?></strong>
+                    </div>
+                </div>
+                <aside class="receipt-aside">
+                    <p class="eyebrow">Langkah berikutnya</p>
+                    <h2>Pesanan tersimpan di akunmu.</h2>
+                    <p>Detail pesanan dapat dilihat kapan saja dari halaman pesanan. Untuk top up game lain, kembali ke katalog.</p>
+                    <div class="receipt-actions">
+                        <a class="btn btn--block" href="<?= e($ordersUrl) ?>">Lihat semua pesanan</a>
+                        <a class="btn btn--ghost btn--block" href="<?= e($catalogUrl) ?>">Kembali ke katalog</a>
+                    </div>
+                </aside>
+            </div>
+        </section>
     </div>
-</body>
-</html>
+</main>
+<?php app_foot(); ?>

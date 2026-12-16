@@ -1,86 +1,86 @@
 <?php
-session_start();
-if (!isset($_SESSION['Username']) || $_SESSION['Level'] != "user") {
-    header("Location: ../index.php");
-    exit();
-}
-$username = $_SESSION['Username'];
-?>
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <link
-      rel="icon"
-      href="https://static.republika.co.id/uploads/images/inpicture_slide/poster-solo-leveling-webcomic-yang-akan-diadaptasi-menjadi_220706173845-217.png"
-    />
-    <title>Web Game</title>
-    <link rel="stylesheet" href="nexts.css" />
-    <script src="https://unpkg.com/boxicons@2.1.4/dist/boxicons.js"></script>
-</head>
-<body>
-    <header class="header">
-        <div class="header-logo">
-            <img
-              src="../logo.png"
-              style="width: 100px; height: 50%"
-            />
-        </div>
-        <nav class="navbar">
-            <a href="nextpage.php">Home</a>
-            <a href="#containers">About</a>
-            <a href="#social_icon">Contact</a>
-            <a href="profile.php">Profile</a>
-            <a href="Topup/Tableorder.php">Order list</a>
-            <a href="../Logout.php">Logout</a>
-        </nav>
-        <div class="btns">
-            <img
-              src="https://static.republika.co.id/uploads/images/inpicture_slide/poster-solo-leveling-webcomic-yang-akan-diadaptasi-menjadi_220706173845-217.png"
-              alt=""
-            />
-            <p class="text"><?php echo htmlspecialchars($username); ?></p>
-        </div>
-    </header>
-    <h1 align="center" id="containers" style="padding: 80px; font-size: 50px">
-      The Game Dimension
-    </h1>
-    <div class="container">
-        <main class="grid">
-            <?php
-            include '../koneksi.php';
+declare(strict_types=1);
 
-            $query = "SELECT * FROM images";
-            $result = mysqli_query($mysqli, $query);
-            while ($row = mysqli_fetch_assoc($result)) {
-            ?>
-            <article>
-                <img
-                  src="../Admin/Add Produk/<?php echo htmlspecialchars($row['Image_path']); ?>"
-                  width="300px"
-                  height="200px"
-                  alt="Game Image"
-                />
-                <div class="konten">
-                    <h2>Game:</h2>
-                    <p><b><?php echo htmlspecialchars($row['Nama']); ?></b></p>
-                    <p><?php echo htmlspecialchars($row['Penjelasan']); ?></p>
-                </div>
-                <a href="Penjelasan/flapybird.php?id=<?php echo htmlspecialchars($row['ID_PIC']); ?>"><button class="btn">Baca Selengkapnya</button></a>
-                <a href="Pembelian/index.php?id=<?php echo htmlspecialchars($row['ID_PIC'])?>"><button class="btn">Buy</button></a>
-            </article>
-            <?php } ?>
-        </main>
+$requiredLevel = $requiredLevel ?? 'user';
+require_once __DIR__ . '/../layout.php';
+boot();
+$user = require_login($requiredLevel);
+$style = $style ?? 'User/nexts.css';
+
+$products = rows(
+    'SELECT i.ID_PIC, i.Nama, i.Penjelasan, i.Image_path, i.Price,
+            COUNT(r.ID) AS rating_count, AVG(r.rating) AS avg_rating
+     FROM images i
+     LEFT JOIN ratings r ON r.ID_PIC = i.ID_PIC
+     GROUP BY i.ID_PIC
+     ORDER BY i.ID_PIC ASC'
+);
+
+$base = $user['level'] === 'admin' ? 'Admin' : 'User';
+
+doc_head('Katalog', '', [$style]);
+app_nav('catalog');
+?>
+<main class="site-main">
+    <div class="wrap">
+        <section class="page-head">
+            <div>
+                <p class="eyebrow">Katalog game</p>
+                <h1>Pilih game, lalu top up.</h1>
+                <p>Daftar game yang tersedia di UKLS. Buka detail untuk membaca deskripsi, atau langsung isi pesanan.</p>
+            </div>
+            <div class="page-head__actions">
+                <span class="catalog-count"><?= count($products) ?> judul tersedia</span>
+            </div>
+        </section>
+
+        <?php if ($products === []): ?>
+            <section class="empty-state">
+                <h2>Belum ada game</h2>
+                <p>Katalog masih kosong.<?= $user['level'] === 'admin' ? ' Tambahkan produk pertama dari halaman kelola produk.' : ' Silakan kembali lagi nanti.' ?></p>
+                <?php if ($user['level'] === 'admin'): ?>
+                    <a class="btn" href="<?= e(url('Admin/Produk/index.php')) ?>">Kelola produk</a>
+                <?php endif; ?>
+            </section>
+        <?php else: ?>
+            <section class="game-grid" aria-label="Daftar game">
+                <?php foreach ($products as $product): ?>
+                    <?php
+                    $id = (int) $product['ID_PIC'];
+                    $image = image_url($product['Image_path'] ?? '');
+                    $detailUrl = url($base . '/Penjelasan/flapybird.php?id=' . $id);
+                    $buyUrl = url($base . '/Pembelian/index.php?id=' . $id);
+                    $ratingCount = (int) $product['rating_count'];
+                    ?>
+                    <article class="game-card">
+                        <a class="game-card__media" href="<?= e($detailUrl) ?>" aria-label="Detail <?= e($product['Nama']) ?>">
+                            <?php if ($image !== ''): ?>
+                                <img src="<?= e($image) ?>" alt="Gambar <?= e($product['Nama']) ?>" loading="lazy" width="640" height="400">
+                            <?php else: ?>
+                                <span class="game-card__placeholder">Belum ada gambar</span>
+                            <?php endif; ?>
+                            <span class="price-tag"><?= e(rupiah($product['Price'])) ?></span>
+                        </a>
+                        <div class="game-card__body">
+                            <div class="game-card__meta">
+                                <span>ID #<?= $id ?></span>
+                                <?php if ($ratingCount > 0): ?>
+                                    <span class="rating-chip"><strong><?= e(number_format((float) $product['avg_rating'], 1)) ?></strong>/5 · <?= $ratingCount ?> ulasan</span>
+                                <?php else: ?>
+                                    <span class="rating-chip rating-chip--empty">Belum dinilai</span>
+                                <?php endif; ?>
+                            </div>
+                            <h2><a href="<?= e($detailUrl) ?>"><?= e($product['Nama']) ?></a></h2>
+                            <p class="game-card__desc"><?= e($product['Penjelasan']) ?></p>
+                            <div class="game-card__actions">
+                                <a class="btn btn--sm" href="<?= e($buyUrl) ?>">Top up</a>
+                                <a class="btn btn--ghost btn--sm" href="<?= e($detailUrl) ?>">Lihat detail</a>
+                            </div>
+                        </div>
+                    </article>
+                <?php endforeach; ?>
+            </section>
+        <?php endif; ?>
     </div>
-    <footer id="social_icon">
-        <ul class="social_icon">
-            <li><a href="#"><box-icon type="logo" name="instagram"></box-icon></a></li>
-            <li><a href="#"><box-icon name="facebook" type="logo"></box-icon></a></li>
-            <li><a href="#"><box-icon name="twitter" type="logo"></box-icon></a></li>
-            <li><a href="#"><box-icon name="youtube" type="logo"></box-icon></a></li>
-        </ul>
-        <p>©Online Web Game</p>
-    </footer>
-</body>
-</html>
+</main>
+<?php app_foot(); ?>

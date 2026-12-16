@@ -1,67 +1,103 @@
 <?php
-include("../../koneksi.php");
+declare(strict_types=1);
 
-if (!isset($_GET['id'])) {
-    header("location:../nextpage.php");
-    exit();
+$requiredLevel = $requiredLevel ?? 'user';
+require_once __DIR__ . '/../../layout.php';
+boot();
+$user = require_login($requiredLevel);
+$style = $style ?? 'User/Pembelian/index.css';
+$base = $user['level'] === 'admin' ? 'Admin' : 'User';
+
+$idRaw = isset($_GET['id']) && is_string($_GET['id']) ? $_GET['id'] : '';
+$id = ctype_digit($idRaw) ? (int) $idRaw : 0;
+
+if ($id < 1) {
+    flash('Produk tidak ditemukan.', 'error');
+    redirect($base . '/nextpage.php');
 }
 
-$id = mysqli_real_escape_string($mysqli, $_GET['id']);
-$result = mysqli_query($mysqli, "SELECT * FROM images WHERE ID_PIC='$id'");
-
-if ($result) {
-    $data = mysqli_fetch_assoc($result);
-    if ($data) {
-        $name = htmlspecialchars($data['Nama']);
-        $image = htmlspecialchars($data['Image_path']);
-        $harga = htmlspecialchars($data['Price']);
-    } else {
-        header("location:../nextpage.php");
-        exit();
-    }
-} else {
-    die("Database query failed: " . mysqli_error($mysqli));
+$product = row('SELECT ID_PIC, Nama, Penjelasan, Image_path, Price FROM images WHERE ID_PIC = ? LIMIT 1', [$id]);
+if (!$product) {
+    flash('Produk tidak ditemukan.', 'error');
+    redirect($base . '/nextpage.php');
 }
 
-mysqli_close($mysqli);
+$image = image_url($product['Image_path'] ?? '');
+$detailUrl = url($base . '/Penjelasan/flapybird.php?id=' . $id);
+$catalogUrl = url($base . '/nextpage.php');
+
+doc_head('Top up ' . $product['Nama'], 'checkout-page', [$style]);
+app_nav('catalog');
 ?>
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Topup</title>
-    <link rel="stylesheet" href="index.css">
-</head>
-<body>
-    <form action="proses.php" method="post">
-        <h2>Topup</h2>
-        <input type="hidden" name="user_id" value="<?php echo htmlspecialchars($_SESSION['ID']); ?>">
-        <input type="hidden" name="id_produk" value="<?php echo $id; ?>">
-        <div>
-            <img src="../../Admin/Add Produk/<?php echo $image; ?>" alt="">
-        </div>
-        <div class="Nama">
-            <h2><?php echo $name; ?></h2>
-        </div>
-        <div clas="ID">
-            <label for=""><strong>ID Game:</strong></label>
-            <input type="number" min="1" name="Id_Game" required>
-        </div>
-        <div class="Quaintity">
-            <label for=""><strong>Quantity:</strong></label>
-            <input type="number" min="1" name="jumlah">
-        </div>
-        <div class="email">
-            <label for=""><strong>Email (optional):</strong></label>
-            <input type="email" name="email">
-        </div>
-        <hr>
-        <div class="Price">
-            <label for=""><strong>Price:</strong><?php echo $harga; ?></label>
-        </div>
-        <input type="submit" name="Submit" value="Buy">
-        <input type="button" name="back" value="Back" onclick="location.href='../nextpage.php'">
-    </form>
-</body>
-</html>
+<main class="site-main">
+    <div class="wrap">
+        <a class="backlink" href="<?= e($detailUrl) ?>">Kembali ke detail game</a>
+        <section class="page-head">
+            <div>
+                <p class="eyebrow">Konfirmasi pesanan</p>
+                <h1>Top up <?= e($product['Nama']) ?></h1>
+                <p>Isi ID game tujuan dan jumlah item. Total harga dihitung otomatis oleh sistem dari harga produk.</p>
+            </div>
+        </section>
+        <?= flash_html() ?>
+
+        <form class="checkout-grid" action="<?= e(url($base . '/Pembelian/proses.php')) ?>" method="post">
+            <?= csrf_field() ?>
+            <input type="hidden" name="id_produk" value="<?= $id ?>">
+
+            <section class="form-section">
+                <div class="form-section__head">
+                    <h2>Data pesanan</h2>
+                    <p>Periksa kembali sebelum pesanan dibuat.</p>
+                </div>
+                <div class="form-grid">
+                    <div class="field">
+                        <label for="game_id">ID Game</label>
+                        <input type="number" id="game_id" name="Id_Game" min="1" max="2147483647" step="1" inputmode="numeric" required>
+                        <small>Masukkan ID akun game tujuan.</small>
+                    </div>
+                    <div class="field">
+                        <label for="qty">Jumlah</label>
+                        <input type="number" id="qty" name="jumlah" min="1" max="99" step="1" inputmode="numeric" value="1" required>
+                        <small>Antara 1 sampai 99 item.</small>
+                    </div>
+                    <div class="field field--full">
+                        <label for="email">Email (opsional)</label>
+                        <input type="email" id="email" name="email" maxlength="250" value="<?= e($user['email']) ?>" placeholder="nama@email.com">
+                        <small>Kosongkan untuk memakai email akun: <?= e($user['email'] !== '' ? $user['email'] : '-') ?></small>
+                    </div>
+                </div>
+                <div class="form-actions">
+                    <button class="btn" type="submit">Buat pesanan</button>
+                    <a class="btn btn--ghost" href="<?= e($detailUrl) ?>">Batal</a>
+                </div>
+            </section>
+
+            <aside class="checkout-summary" aria-label="Ringkasan produk">
+                <div class="summary-card">
+                    <p class="eyebrow">Ringkasan</p>
+                    <?php if ($image !== ''): ?>
+                        <img class="summary-media" src="<?= e($image) ?>" alt="Gambar <?= e($product['Nama']) ?>" width="480" height="300">
+                    <?php endif; ?>
+                    <h2><?= e($product['Nama']) ?></h2>
+                    <dl class="summary-list">
+                        <div>
+                            <dt>Harga satuan</dt>
+                            <dd><?= e(rupiah($product['Price'])) ?></dd>
+                        </div>
+                        <div>
+                            <dt>ID produk</dt>
+                            <dd>#<?= $id ?></dd>
+                        </div>
+                    </dl>
+                    <div class="summary-total">
+                        <span>Harga</span>
+                        <strong><?= e(rupiah($product['Price'])) ?></strong>
+                    </div>
+                    <p class="summary-note">Total akhir = harga × jumlah. Pesanan akan tercatat di daftar pesanan akunmu.</p>
+                </div>
+            </aside>
+        </form>
+    </div>
+</main>
+<?php app_foot(); ?>

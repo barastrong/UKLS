@@ -1,69 +1,116 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta http-equiv="X-UA-Compatible" content="IE=edge">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <link href='https://unpkg.com/boxicons@2.1.4/css/boxicons.min.css' rel='stylesheet'>
-    <link rel="icon" href="https://static.republika.co.id/uploads/images/inpicture_slide/poster-solo-leveling-webcomic-yang-akan-diadaptasi-menjadi_220706173845-217.png">
-    <title>Login</title>
-    <link rel="stylesheet" href="registration.css">
-</head>
-<body>
-    <div class="container">
-        <div class="box">
-            <div class="header">
-                <p>Sign Up</p>
-            </div>
-            <form action="" method="POST">
-                <div class="input-box">
-                    <label for="username">Username</label>
-                    <input type="text" class="input-field" id="username" name="Username" required>
-                    <i class='bx bx-user'></i>
-                </div>
-                <div class="input-box">
-                    <label for="email">E-Mail</label>
-                    <input type="email" class="input-field" id="email" name="Email" required>
-                    <i class="bx bx-envelope"></i>
-                </div>
-                <div class="input-box">
-                    <label for="pass">Password</label>
-                    <input type="password" class="input-field" id="pass" name="Password" required>
-                    <i class="bx bx-lock"></i>
-                </div>
-                <div class="input-box">
-            <input type="submit" class="input-submit" name="Submit" value="SIGN UP">
-        </div>
-                <div class="bottom">
-                    <span>Have An Account? <a href="index.php">Log In</a></span>
-                </div>
-            </form>
-        </div>
-        <div class="wrapper"></div>
-    </div>
-    <?php
-    if (isset($_POST['Submit'])) {
-        $user= $_POST['Username'];
-        $password= $_POST['Password'];
-        $level= 'user';
-        $email= $_POST['Email'];
+<?php
+declare(strict_types=1);
 
-        include_once("koneksi.php");
+require_once __DIR__ . '/layout.php';
+boot();
 
-        $result = mysqli_query($mysqli, "SELECT * FROM pengguna WHERE Username='$user' OR Email='$email'");
+$user = current_user();
+if ($user) {
+    redirect(($user['level'] === 'admin' ? 'Admin' : 'User') . '/nextpage.php');
+}
 
-        if (mysqli_num_rows($result)>0) {
-            echo "<script>alert('Username or email already exists. Please choose another one.!')</script>";
-        }else{
-            $get = mysqli_query($mysqli, "INSERT INTO pengguna (Username, Password, Email, Level) VALUES ('$user', '$password', '$email', '$level')");
-            if ($get>0){
-                echo "<script>alert('Registration successful!')</script>";
-                header("Refresh: 1.5; url=index.php");
+$errors = [];
+$username = '';
+$email = '';
+
+if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
+    require_post_csrf();
+    $username = field('Username');
+    $email = field('Email');
+    $password = field('Password');
+    $password2 = field('Password2');
+
+    if (!preg_match('/^[A-Za-z0-9_]{3,30}$/', $username)) {
+        $errors[] = 'Username harus 3–30 karakter dan hanya berisi huruf, angka, atau garis bawah.';
+    }
+    if (!filter_var($email, FILTER_VALIDATE_EMAIL) || text_len($email) > 150) {
+        $errors[] = 'Masukkan alamat email yang valid.';
+    }
+    if (strlen($password) < 6) {
+        $errors[] = 'Password minimal 6 karakter.';
+    }
+    if ($password !== $password2) {
+        $errors[] = 'Konfirmasi password tidak cocok.';
+    }
+
+    if ($errors === []) {
+        $existing = row('SELECT ID FROM pengguna WHERE Username = ? OR Email = ? LIMIT 1', [$username, $email]);
+        if ($existing) {
+            $errors[] = 'Username atau email sudah digunakan.';
         } else {
-            echo "<script>alert('Registration failed. Please try again.')</script>";
+            try {
+                exec_sql(
+                    'INSERT INTO pengguna (Username, Password, Email, Level) VALUES (?, ?, ?, ?)',
+                    [$username, password_hash($password, PASSWORD_DEFAULT), $email, 'user']
+                );
+                flash('Akun berhasil dibuat. Silakan masuk.');
+                redirect('index.php');
+            } catch (mysqli_sql_exception $exception) {
+                if ((int) $exception->getCode() === 1062) {
+                    $errors[] = 'Username atau email sudah digunakan.';
+                } else {
+                    $errors[] = 'Pendaftaran gagal. Silakan coba lagi.';
+                }
+            }
         }
     }
-    }
-    ?>
-</body>
-</html>
+}
+
+doc_head('Daftar', 'auth-page', 'registers.css');
+?>
+<main class="auth-shell">
+    <section class="auth-brand" aria-label="Tentang UKLS">
+        <a class="brand brand--light" href="<?= e(url('index.php')) ?>" aria-label="UKLS">
+            <span class="brand__mark"><img src="<?= e(url('logo.png')) ?>" alt="" width="64" height="43"></span>
+            <span class="brand__text">
+                <strong class="brand__name">UKLS</strong>
+                <span class="brand__sub">Game top up</span>
+            </span>
+        </a>
+        <div class="auth-brand__main">
+            <p class="auth-kicker">Satu akun untuk semuanya</p>
+            <h1>Mulai dari katalog, lanjut ke top up.</h1>
+            <p class="auth-brand__copy">Buat akun untuk menyimpan pesanan dan memberi penilaian pada game favoritmu.</p>
+        </div>
+        <ol class="auth-brand__meta auth-steps" aria-hidden="true">
+            <li>Pilih game</li>
+            <li>Isi ID</li>
+            <li>Konfirmasi</li>
+        </ol>
+    </section>
+    <section class="auth-panel">
+        <div class="auth-card auth-card--wide">
+            <p class="eyebrow">Akun baru</p>
+            <h2>Daftar ke UKLS</h2>
+            <p class="auth-intro">Isi data di bawah, lalu masuk dengan email yang sama.</p>
+            <?php foreach ($errors as $error): ?>
+                <div class="form-error" role="alert"><?= e($error) ?></div>
+            <?php endforeach; ?>
+            <form class="form" action="<?= e(url('registers.php')) ?>" method="post">
+                <?= csrf_field() ?>
+                <div class="form-grid">
+                    <div class="field field--full">
+                        <label for="username">Username</label>
+                        <input type="text" id="username" name="Username" value="<?= e($username) ?>" minlength="3" maxlength="30" pattern="[A-Za-z0-9_]{3,30}" autocomplete="username" required>
+                        <small>3–30 karakter: huruf, angka, atau garis bawah.</small>
+                    </div>
+                    <div class="field field--full">
+                        <label for="email">Email</label>
+                        <input type="email" id="email" name="Email" value="<?= e($email) ?>" maxlength="150" autocomplete="email" required>
+                    </div>
+                    <div class="field">
+                        <label for="pass">Password</label>
+                        <input type="password" id="pass" name="Password" minlength="6" autocomplete="new-password" required>
+                    </div>
+                    <div class="field">
+                        <label for="pass2">Ulangi password</label>
+                        <input type="password" id="pass2" name="Password2" minlength="6" autocomplete="new-password" required>
+                    </div>
+                </div>
+                <button class="btn btn--block" type="submit">Buat akun</button>
+            </form>
+            <p class="auth-footer">Sudah punya akun? <a href="<?= e(url('index.php')) ?>">Masuk di sini</a></p>
+        </div>
+    </section>
+</main>
+<?php app_foot(false); ?>
