@@ -1,0 +1,21 @@
+# Database dumps (contain user data)
+*.sql
+database/
+
+# Local config with credentials
+.env
+*.env
+
+# OS junk
+Thumbs.db
+Desktop.ini
+.DS_Store
+
+# Editors
+.vscode/
+.idea/
+*.swp
+
+# Logs / temp
+*.log
+*.tmp
