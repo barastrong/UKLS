@@ -25,6 +25,10 @@ if (!$product) {
 $image = image_url($product['Image_path'] ?? '');
 $detailUrl = url($base . '/Penjelasan/flapybird.php?id=' . $id);
 $catalogUrl = url($base . '/nextpage.php');
+$methods = payment_methods();
+$instructions = payment_instructions();
+$destinations = payment_destinations();
+$defaultMethod = (string) array_key_first($methods);
 
 doc_head('Top up ' . $product['Nama'], 'checkout-page', [$style]);
 app_nav('catalog');
@@ -69,18 +73,20 @@ app_nav('catalog');
                     <div class="field field--full">
                         <span class="label" id="metode-label">Metode pembayaran</span>
                         <div class="pay-grid" role="radiogroup" aria-labelledby="metode-label">
-                            <?php foreach (payment_methods() as $key => $label): ?>
+                            <?php foreach ($methods as $key => $label): ?>
                                 <label class="pay-option">
-                                    <input type="radio" name="metode" value="<?= e($key) ?>"<?= $key === 'qris' ? ' checked' : '' ?> required>
+                                    <input type="radio" name="metode" value="<?= e($key) ?>"<?= $key === $defaultMethod ? ' checked' : '' ?> required>
                                     <span><?= e($label) ?></span>
                                 </label>
                             <?php endforeach; ?>
                         </div>
                         <div class="pay-detail" aria-live="polite">
-                            <?php $instructions = payment_instructions(); ?>
-                            <?php foreach (payment_methods() as $key => $label): ?>
-                                <div class="pay-detail__panel" data-pay-panel="<?= e($key) ?>"<?= $key === 'qris' ? '' : ' hidden' ?>>
+                            <?php foreach ($methods as $key => $label): ?>
+                                <div class="pay-detail__panel" data-pay-panel="<?= e($key) ?>"<?= $key === $defaultMethod ? '' : ' hidden' ?>>
                                     <strong>Cara bayar dengan <?= e($label) ?></strong>
+                                    <?php if (($destinations[$key] ?? '') !== ''): ?>
+                                        <p class="pay-destination"><span>Tujuan pembayaran</span><strong><?= e($destinations[$key]) ?></strong></p>
+                                    <?php endif; ?>
                                     <ol>
                                         <?php foreach ($instructions[$key] ?? [] as $step): ?>
                                             <li><?= e($step) ?></li>
@@ -119,7 +125,7 @@ app_nav('catalog');
                         <span>Harga</span>
                         <strong><?= e(rupiah($product['Price'])) ?></strong>
                     </div>
-                    <p class="summary-note">Total akhir = harga × jumlah. Pesanan akan tercatat di daftar pesanan akunmu.</p>
+                    <p class="summary-note"><?= e(site_setting('checkout_note', 'Total akhir = harga × jumlah. Pesanan akan tercatat di daftar pesanan akunmu.')) ?></p>
                 </div>
             </aside>
         </form>

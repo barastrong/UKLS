@@ -54,6 +54,7 @@ app_nav('orders');
                                 <th>ID Game</th>
                                 <th>Jumlah</th>
                                 <th>Metode</th>
+                                <th>Status</th>
                                 <th>Total</th>
                                 <th>Aksi</th>
                             </tr>
@@ -64,6 +65,7 @@ app_nav('orders');
                                 $orderId = (int) $order['ID_TOPUP'];
                                 $image = image_url($order['Image_path'] ?? '');
                                 $detailUrl = url($base . '/Penjelasan/flapybird.php?id=' . (int) $order['ID_PIC']);
+                                $statusKey = order_status_key($order['status'] ?? null);
                                 ?>
                                 <tr>
                                     <td>
@@ -84,6 +86,7 @@ app_nav('orders');
                                     <td class="cell-mono"><?= e($order['User_ID']) ?></td>
                                     <td><?= e($order['Quantity']) ?> item</td>
                                     <td><?= e(payment_method_label($order['payment_method'] ?? null)) ?></td>
+                                    <td><span class="badge badge--<?= e($statusKey) ?>"><?= e(order_status_label($order['status'] ?? null)) ?></span></td>
                                     <td class="cell-strong"><?= e(rupiah($order['Price'])) ?></td>
                                     <td>
                                         <form class="inline-form" action="<?= e(url($base . '/Topup/delete.php')) ?>" method="post">

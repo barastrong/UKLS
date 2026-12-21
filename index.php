@@ -6,18 +6,20 @@ boot();
 
 $user = current_user();
 if ($user) {
-    redirect(($user['level'] === 'admin' ? 'Admin' : 'User') . '/nextpage.php');
+    redirect($user['level'] === 'admin' ? 'Admin/dashboard.php' : 'User/nextpage.php');
 }
 
+$siteName = site_setting('site_name', 'UKLS');
+$siteTagline = site_setting('site_tagline', 'Game top up');
 doc_head('Masuk', 'auth-page', 'login.css');
 ?>
 <main class="auth-shell">
-    <section class="auth-brand" aria-label="Tentang UKLS">
-        <a class="brand brand--light" href="<?= e(url('index.php')) ?>" aria-label="UKLS">
+    <section class="auth-brand" aria-label="Tentang <?= e($siteName) ?>">
+        <a class="brand brand--light" href="<?= e(url('index.php')) ?>" aria-label="<?= e($siteName) ?>">
             <span class="brand__mark"><img src="<?= e(url('logo.png')) ?>" alt="" width="64" height="43"></span>
             <span class="brand__text">
-                <strong class="brand__name">UKLS</strong>
-                <span class="brand__sub">Game top up</span>
+                <strong class="brand__name"><?= e($siteName) ?></strong>
+                <span class="brand__sub"><?= e($siteTagline) ?></span>
             </span>
         </a>
         <div class="auth-brand__main">
@@ -34,7 +36,7 @@ doc_head('Masuk', 'auth-page', 'login.css');
     <section class="auth-panel">
         <div class="auth-card">
             <p class="eyebrow">Selamat datang kembali</p>
-            <h2>Masuk ke UKLS</h2>
+            <h2>Masuk ke <?= e($siteName) ?></h2>
             <p class="auth-intro">Gunakan email dan password yang terdaftar.</p>
             <?= flash_html() ?>
             <form class="form" action="<?= e(url('loginLoading.php')) ?>" method="post">

@@ -1,5 +1,5 @@
 .data-table--admin-orders {
-    min-width: 1060px;
+    min-width: 1260px;
 }
 
 .order-user {
@@ -8,4 +8,34 @@
     font-size: 0.875rem;
     font-weight: 600;
     line-height: 1.25;
+}
+
+.order-status {
+    display: grid;
+    gap: 8px;
+    justify-items: start;
+    min-width: 236px;
+}
+
+.status-form {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    width: 100%;
+}
+
+.status-form .field {
+    flex: 1;
+    min-width: 0;
+}
+
+.status-form select {
+    min-height: 44px;
+    padding: 6px 10px;
+    font-size: 0.8125rem;
+}
+
+.status-form .btn {
+    flex-shrink: 0;
+    min-height: 44px;
 }

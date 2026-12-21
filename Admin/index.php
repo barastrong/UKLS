@@ -8,4 +8,4 @@ $user = current_user();
 if (!$user) {
     redirect('index.php');
 }
-redirect(($user['level'] === 'admin' ? 'Admin' : 'User') . '/nextpage.php');
+redirect($user['level'] === 'admin' ? 'Admin/dashboard.php' : 'User/nextpage.php');

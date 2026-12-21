@@ -27,7 +27,7 @@ app_nav('users');
             <div>
                 <p class="eyebrow">Manajemen akses</p>
                 <h1>Pengguna.</h1>
-                <p>Kelola akun yang bisa masuk ke UKLS. Kata sandi tidak pernah ditampilkan di daftar ini.</p>
+                <p>Kelola akun yang bisa masuk ke <?= e(site_setting('site_name', 'UKLS')) ?>. Kata sandi tidak pernah ditampilkan di daftar ini.</p>
             </div>
             <div class="page-head__actions">
                 <div class="user-chips">

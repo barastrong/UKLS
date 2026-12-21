@@ -377,6 +377,31 @@ h4 {
     font-size: 0.8125rem;
 }
 
+.site-foot__meta {
+    display: grid;
+    gap: 4px;
+    justify-items: end;
+}
+
+.site-foot__contact {
+    display: flex;
+    align-items: center;
+    gap: 6px 12px;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+}
+
+.site-foot__contact a {
+    color: var(--ink-soft);
+    font-weight: 500;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+}
+
+.site-foot__contact a:hover {
+    color: var(--ink);
+}
+
 .page-head {
     position: relative;
     display: flex;
@@ -1034,6 +1059,30 @@ h4 {
     color: var(--muted);
 }
 
+.badge--pending {
+    border-color: #FDE68A;
+    background: #FFFBEB;
+    color: #92400E;
+}
+
+.badge--diproses {
+    border-color: #BFDBFE;
+    background: #EFF6FF;
+    color: #1D4ED8;
+}
+
+.badge--selesai {
+    border-color: #A7F3D0;
+    background: #ECFDF5;
+    color: #047857;
+}
+
+.badge--dibatalkan {
+    border-color: #FECACA;
+    background: #FEF2F2;
+    color: #B91C1C;
+}
+
 .row-actions {
     display: flex;
     align-items: center;
@@ -1127,6 +1176,14 @@ body.admin-shell {
         align-items: flex-start;
         flex-direction: column;
         gap: 12px;
+    }
+
+    .site-foot__meta {
+        justify-items: start;
+    }
+
+    .site-foot__contact {
+        justify-content: flex-start;
     }
 }
 

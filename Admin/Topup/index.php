@@ -6,6 +6,7 @@ boot();
 require_login('admin');
 
 $style = ['User/Topup/index.css', 'Admin/Topup/index.css'];
+$statuses = order_statuses();
 $orders = rows(
     'SELECT t.*, p.Username
      FROM topup t
@@ -56,6 +57,7 @@ app_nav('orders');
                                 <th>Jumlah</th>
                                 <th>Metode</th>
                                 <th>Total</th>
+                                <th>Status</th>
                                 <th>Aksi</th>
                             </tr>
                         </thead>
@@ -66,6 +68,7 @@ app_nav('orders');
                                 $image = image_url($order['Image_path'] ?? '');
                                 $detailUrl = url('Admin/Penjelasan/flapybird.php?id=' . (int) $order['ID_PIC']);
                                 $username = (string) ($order['Username'] ?? '');
+                                $statusKey = order_status_key($order['status'] ?? null);
                                 ?>
                                 <tr>
                                     <td>
@@ -92,6 +95,23 @@ app_nav('orders');
                                     <td><?= e(payment_method_label($order['payment_method'] ?? null)) ?></td>
                                     <td class="cell-strong"><?= e(rupiah($order['Price'])) ?></td>
                                     <td>
+                                        <div class="order-status">
+                                            <span class="badge badge--<?= e($statusKey) ?>"><?= e($statuses[$statusKey]) ?></span>
+                                            <form class="status-form" action="<?= e(url('Admin/Topup/status.php')) ?>" method="post">
+                                                <?= csrf_field() ?>
+                                                <input type="hidden" name="Id_TOPUP" value="<?= $orderId ?>">
+                                                <div class="field">
+                                                    <select name="status" aria-label="Status pesanan #<?= $orderId ?>" required>
+                                                        <?php foreach ($statuses as $key => $label): ?>
+                                                            <option value="<?= e($key) ?>"<?= $key === $statusKey ? ' selected' : '' ?>><?= e($label) ?></option>
+                                                        <?php endforeach; ?>
+                                                    </select>
+                                                </div>
+                                                <button class="btn btn--ghost btn--sm" type="submit">Simpan</button>
+                                            </form>
+                                        </div>
+                                    </td>
+                                    <td>
                                         <form class="inline-form" action="<?= e(url('Admin/Topup/delete.php')) ?>" method="post">
                                             <?= csrf_field() ?>
                                             <input type="hidden" name="Id_TOPUP" value="<?= $orderId ?>">
@@ -103,7 +123,7 @@ app_nav('orders');
                         </tbody>
                     </table>
                 </div>
-                <p class="table-foot">Menghapus pesanan bersifat permanen dan berlaku untuk semua akun.</p>
+                <p class="table-foot">Status pesanan dapat diubah kapan saja. Menghapus pesanan bersifat permanen dan berlaku untuk semua akun.</p>
             </section>
         <?php endif; ?>
     </div>

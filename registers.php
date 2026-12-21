@@ -6,8 +6,11 @@ boot();
 
 $user = current_user();
 if ($user) {
-    redirect(($user['level'] === 'admin' ? 'Admin' : 'User') . '/nextpage.php');
+    redirect($user['level'] === 'admin' ? 'Admin/dashboard.php' : 'User/nextpage.php');
 }
+
+$siteName = site_setting('site_name', 'UKLS');
+$siteTagline = site_setting('site_tagline', 'Game top up');
 
 $errors = [];
 $username = '';
@@ -62,12 +65,12 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
 doc_head('Daftar', 'auth-page', ['login.css', 'registers.css']);
 ?>
 <main class="auth-shell">
-    <section class="auth-brand" aria-label="Tentang UKLS">
-        <a class="brand brand--light" href="<?= e(url('index.php')) ?>" aria-label="UKLS">
+    <section class="auth-brand" aria-label="Tentang <?= e($siteName) ?>">
+        <a class="brand brand--light" href="<?= e(url('index.php')) ?>" aria-label="<?= e($siteName) ?>">
             <span class="brand__mark"><img src="<?= e(url('logo.png')) ?>" alt="" width="64" height="43"></span>
             <span class="brand__text">
-                <strong class="brand__name">UKLS</strong>
-                <span class="brand__sub">Game top up</span>
+                <strong class="brand__name"><?= e($siteName) ?></strong>
+                <span class="brand__sub"><?= e($siteTagline) ?></span>
             </span>
         </a>
         <div class="auth-brand__main">
@@ -84,7 +87,7 @@ doc_head('Daftar', 'auth-page', ['login.css', 'registers.css']);
     <section class="auth-panel">
         <div class="auth-card auth-card--wide">
             <p class="eyebrow">Akun baru</p>
-            <h2>Daftar ke UKLS</h2>
+            <h2>Daftar ke <?= e($siteName) ?></h2>
             <p class="auth-intro">Isi data di bawah, lalu masuk dengan email yang sama.</p>
             <?php foreach ($errors as $error): ?>
                 <div class="form-error" role="alert"><?= e($error) ?></div>

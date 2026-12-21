@@ -205,7 +205,7 @@ function require_login(?string $level = null): array
     }
     if ($level !== null && $user['level'] !== $level) {
         flash('Anda tidak memiliki akses ke halaman tersebut.', 'error');
-        redirect(($user['level'] === 'admin' ? 'Admin' : 'User') . '/nextpage.php');
+        redirect($user['level'] === 'admin' ? 'Admin/dashboard.php' : 'User/nextpage.php');
     }
     return $user;
 }
@@ -424,7 +424,29 @@ function save_rating(int $picId, int $userId, int $rating): void
     );
 }
 
-function payment_methods(): array
+function order_statuses(): array
+{
+    return [
+        'pending' => 'Menunggu pembayaran',
+        'diproses' => 'Diproses',
+        'selesai' => 'Selesai',
+        'dibatalkan' => 'Dibatalkan',
+    ];
+}
+
+function order_status_key(?string $status): string
+{
+    $key = $status ?? '';
+    return array_key_exists($key, order_statuses()) ? $key : 'pending';
+}
+
+function order_status_label(?string $status): string
+{
+    $statuses = order_statuses();
+    return $statuses[order_status_key($status)];
+}
+
+function payment_method_base(): array
 {
     return [
         'qris' => 'QRIS',
@@ -438,13 +460,7 @@ function payment_methods(): array
     ];
 }
 
-function payment_method_label(?string $key): string
-{
-    $methods = payment_methods();
-    return $methods[$key ?? ''] ?? '-';
-}
-
-function payment_instructions(): array
+function payment_default_instructions(): array
 {
     return [
         'qris' => [
@@ -496,6 +512,248 @@ function payment_instructions(): array
             'Simpan bukti transaksi sampai pesanan diproses.',
         ],
     ];
+}
+
+function site_settings_fields(): array
+{
+    return [
+        'site_name' => ['label' => 'Nama situs', 'max' => 60, 'required' => true, 'type' => 'text', 'hint' => 'Dipakai di judul halaman, navigasi, dan footer.'],
+        'site_tagline' => ['label' => 'Tagline', 'max' => 80, 'required' => true, 'type' => 'text', 'hint' => 'Teks kecil di bawah nama situs.'],
+        'site_description' => ['label' => 'Deskripsi meta', 'max' => 200, 'required' => true, 'type' => 'textarea', 'hint' => 'Dipakai mesin pencari untuk menjelaskan situs.'],
+        'footer_text' => ['label' => 'Teks footer', 'max' => 160, 'required' => true, 'type' => 'text', 'hint' => 'Kalimat singkat di samping logo footer.'],
+        'contact_email' => ['label' => 'Email kontak', 'max' => 150, 'required' => false, 'type' => 'email', 'hint' => 'Opsional. Tampil di footer jika diisi.'],
+        'contact_whatsapp' => ['label' => 'WhatsApp', 'max' => 40, 'required' => false, 'type' => 'text', 'hint' => 'Opsional. Nomor atau tautan WhatsApp untuk footer.'],
+        'catalog_eyebrow' => ['label' => 'Eyebrow katalog', 'max' => 60, 'required' => true, 'type' => 'text', 'hint' => 'Label kecil di atas judul halaman katalog.'],
+        'catalog_heading' => ['label' => 'Judul katalog', 'max' => 120, 'required' => true, 'type' => 'text', 'hint' => 'Judul utama halaman katalog.'],
+        'catalog_intro' => ['label' => 'Intro katalog', 'max' => 300, 'required' => true, 'type' => 'textarea', 'hint' => 'Paragraf pembuka di bawah judul katalog.'],
+        'checkout_note' => ['label' => 'Catatan checkout', 'max' => 250, 'required' => true, 'type' => 'textarea', 'hint' => 'Catatan di ringkasan produk pada halaman checkout.'],
+    ];
+}
+
+function site_settings_defaults(): array
+{
+    static $defaults = null;
+    if ($defaults !== null) {
+        return $defaults;
+    }
+    $defaults = [
+        'site_name' => 'UKLS',
+        'site_tagline' => 'Game top up',
+        'site_description' => 'UKLS — katalog, top up, dan pesanan game dalam satu tempat.',
+        'footer_text' => 'Katalog, top up, pesanan. Selesai.',
+        'contact_email' => '',
+        'contact_whatsapp' => '',
+        'catalog_eyebrow' => 'Katalog game',
+        'catalog_heading' => 'Pilih game, lalu top up.',
+        'catalog_intro' => 'Daftar game yang tersedia di UKLS. Buka detail untuk membaca deskripsi, atau langsung isi pesanan.',
+        'checkout_note' => 'Total akhir = harga × jumlah. Pesanan akan tercatat di daftar pesanan akunmu.',
+    ];
+    $instructions = payment_default_instructions();
+    foreach (payment_method_base() as $key => $label) {
+        $defaults['payment_' . $key . '_label'] = $label;
+        $defaults['payment_' . $key . '_active'] = '1';
+        $defaults['payment_' . $key . '_destination'] = '';
+        $defaults['payment_' . $key . '_steps'] = implode("\n", $instructions[$key] ?? []);
+    }
+    return $defaults;
+}
+
+function site_settings(bool $refresh = false): array
+{
+    static $settings = null;
+    if ($settings !== null && !$refresh) {
+        return $settings;
+    }
+    $settings = site_settings_defaults();
+    try {
+        foreach (rows('SELECT setting_key, setting_value FROM site_settings') as $item) {
+            $key = (string) ($item['setting_key'] ?? '');
+            if (array_key_exists($key, $settings)) {
+                $settings[$key] = (string) ($item['setting_value'] ?? '');
+            }
+        }
+    } catch (mysqli_sql_exception) {
+        // Tabel site_settings belum ada: anggap semua pengaturan masih default.
+    }
+    return $settings;
+}
+
+function site_setting(string $key, ?string $default = null): string
+{
+    $settings = site_settings();
+    if (array_key_exists($key, $settings)) {
+        return $settings[$key];
+    }
+    return $default ?? '';
+}
+
+function whatsapp_url(string $value): string
+{
+    $value = trim($value);
+    if ($value === '') {
+        return '';
+    }
+    if (preg_match('#^https?://#i', $value) === 1) {
+        return $value;
+    }
+    $digits = preg_replace('/\D+/', '', $value);
+    if (!is_string($digits) || $digits === '') {
+        return '';
+    }
+    if (str_starts_with($digits, '0')) {
+        $digits = '62' . substr($digits, 1);
+    }
+    return 'https://wa.me/' . $digits;
+}
+
+function validated_site_settings(array $source): array
+{
+    $values = [];
+    foreach (site_settings_fields() as $key => $meta) {
+        $value = field($key, '', $source);
+        if ($meta['required'] && $value === '') {
+            throw new RuntimeException($meta['label'] . ' wajib diisi.');
+        }
+        if (text_len($value) > $meta['max']) {
+            throw new RuntimeException($meta['label'] . ' maksimal ' . $meta['max'] . ' karakter.');
+        }
+        if ($meta['type'] === 'email' && $value !== '' && !filter_var($value, FILTER_VALIDATE_EMAIL)) {
+            throw new RuntimeException('Format email kontak tidak valid.');
+        }
+        $values[$key] = $value;
+    }
+
+    $instructions = payment_default_instructions();
+    $activeCount = 0;
+    foreach (payment_method_base() as $key => $defaultLabel) {
+        $prefix = 'payment_' . $key . '_';
+        $label = field($prefix . 'label', '', $source);
+        if ($label === '') {
+            $label = $defaultLabel;
+        }
+        if (text_len($label) > 40) {
+            throw new RuntimeException('Nama metode ' . $defaultLabel . ' maksimal 40 karakter.');
+        }
+        $destination = field($prefix . 'destination', '', $source);
+        if (text_len($destination) > 200) {
+            throw new RuntimeException('Tujuan pembayaran ' . $defaultLabel . ' maksimal 200 karakter.');
+        }
+        $stepsRaw = $source[$prefix . 'steps'] ?? '';
+        $stepsRaw = is_string($stepsRaw) ? trim(str_replace(["\r\n", "\r"], "\n", $stepsRaw)) : '';
+        if ($stepsRaw === '') {
+            $stepsRaw = implode("\n", $instructions[$key] ?? []);
+        }
+        if (text_len($stepsRaw) > 1200) {
+            throw new RuntimeException('Langkah pembayaran ' . $defaultLabel . ' maksimal 1200 karakter.');
+        }
+        $lines = [];
+        foreach (explode("\n", $stepsRaw) as $line) {
+            $line = trim($line);
+            if ($line !== '') {
+                $lines[] = $line;
+            }
+        }
+        if ($lines === [] || count($lines) > 8) {
+            throw new RuntimeException('Langkah pembayaran ' . $defaultLabel . ' harus 1 sampai 8 baris.');
+        }
+        $active = (($source[$prefix . 'active'] ?? '') === '1') ? '1' : '0';
+        if ($active === '1') {
+            $activeCount++;
+        }
+        $values[$prefix . 'label'] = $label;
+        $values[$prefix . 'active'] = $active;
+        $values[$prefix . 'destination'] = $destination;
+        $values[$prefix . 'steps'] = implode("\n", $lines);
+    }
+    if ($activeCount === 0) {
+        throw new RuntimeException('Pilih minimal satu metode pembayaran aktif.');
+    }
+    return $values;
+}
+
+function save_site_settings(array $values): void
+{
+    db()->begin_transaction();
+    try {
+        foreach ($values as $key => $value) {
+            $statement = stmt(
+                'INSERT INTO site_settings (setting_key, setting_value) VALUES (?, ?)
+                 ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)',
+                [(string) $key, (string) $value]
+            );
+            $statement->close();
+        }
+        db()->commit();
+    } catch (Throwable $exception) {
+        db()->rollback();
+        throw $exception;
+    }
+    site_settings(true);
+}
+
+function payment_methods(): array
+{
+    $base = payment_method_base();
+    $active = [];
+    foreach ($base as $key => $defaultLabel) {
+        $label = site_setting('payment_' . $key . '_label', $defaultLabel);
+        $label = $label !== '' ? $label : $defaultLabel;
+        if (site_setting('payment_' . $key . '_active', '1') === '1') {
+            $active[$key] = $label;
+        }
+    }
+    if ($active === []) {
+        foreach ($base as $key => $defaultLabel) {
+            $label = site_setting('payment_' . $key . '_label', $defaultLabel);
+            $active[$key] = $label !== '' ? $label : $defaultLabel;
+        }
+    }
+    return $active;
+}
+
+function payment_method_label(?string $key): string
+{
+    $base = payment_method_base();
+    if ($key === null || !isset($base[$key])) {
+        return '-';
+    }
+    $label = site_setting('payment_' . $key . '_label', $base[$key]);
+    return $label !== '' ? $label : $base[$key];
+}
+
+function payment_steps_for(string $key): array
+{
+    if (!array_key_exists($key, payment_method_base())) {
+        return [];
+    }
+    $defaults = payment_default_instructions();
+    $raw = str_replace(["\r\n", "\r"], "\n", site_setting('payment_' . $key . '_steps', ''));
+    $steps = [];
+    foreach (explode("\n", $raw) as $line) {
+        $line = trim($line);
+        if ($line !== '') {
+            $steps[] = $line;
+        }
+    }
+    return $steps !== [] ? $steps : ($defaults[$key] ?? []);
+}
+
+function payment_instructions(): array
+{
+    $result = [];
+    foreach (array_keys(payment_methods()) as $key) {
+        $result[$key] = payment_steps_for($key);
+    }
+    return $result;
+}
+
+function payment_destinations(): array
+{
+    $result = [];
+    foreach (payment_methods() as $key => $label) {
+        $result[$key] = trim(site_setting('payment_' . $key . '_destination', ''));
+    }
+    return $result;
 }
 
 function place_order(int $userId, int $picId, int $gameId, int $qty, string $email, string $paymentMethod): int

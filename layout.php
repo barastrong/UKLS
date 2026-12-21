@@ -13,7 +13,8 @@ function asset_url(string $path): string
 
 function doc_head(string $title, string $bodyClass = '', array|string $styles = []): void
 {
-    $fullTitle = $title === 'UKLS' ? 'UKLS' : $title . ' — UKLS';
+    $siteName = site_setting('site_name', 'UKLS');
+    $fullTitle = ($title === 'UKLS' || $title === $siteName) ? $siteName : $title . ' — ' . $siteName;
     $styles = is_array($styles) ? $styles : [$styles];
     $user = current_user();
     if ($user && $user['level'] === 'admin') {
@@ -25,7 +26,7 @@ function doc_head(string $title, string $bodyClass = '', array|string $styles = 
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title><?= e($fullTitle) ?></title>
-    <meta name="description" content="UKLS — katalog, top up, dan pesanan game dalam satu tempat.">
+    <meta name="description" content="<?= e(site_setting('site_description', 'UKLS — katalog, top up, dan pesanan game dalam satu tempat.')) ?>">
     <link rel="icon" type="image/png" href="<?= e(url('logo.png')) ?>">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -44,14 +45,18 @@ function doc_head(string $title, string $bodyClass = '', array|string $styles = 
 function app_nav(?string $active = null): void
 {
     $user = current_user();
+    $siteName = site_setting('site_name', 'UKLS');
+    $siteTagline = site_setting('site_tagline', 'Game top up');
     if ($user) {
-        $home = $user['level'] === 'admin' ? 'Admin/nextpage.php' : 'User/nextpage.php';
+        $home = $user['level'] === 'admin' ? 'Admin/dashboard.php' : 'User/nextpage.php';
         $links = $user['level'] === 'admin'
             ? [
+                'dashboard' => ['Dasbor', 'Admin/dashboard.php'],
                 'catalog' => ['Katalog', 'Admin/nextpage.php'],
                 'products' => ['Kelola produk', 'Admin/Produk/index.php'],
                 'orders' => ['Pesanan', 'Admin/Topup/index.php'],
                 'users' => ['Pengguna', 'Admin/Pengguna/index.php'],
+                'settings' => ['Pengaturan', 'Admin/Pengaturan/index.php'],
                 'profile' => ['Profil', 'Admin/profile.php'],
             ]
             : [
@@ -68,11 +73,11 @@ function app_nav(?string $active = null): void
     ?>
     <header class="site-head">
         <div class="site-head__inner">
-            <a class="brand" href="<?= e(url($home)) ?>" aria-label="UKLS, kembali ke beranda">
+            <a class="brand" href="<?= e(url($home)) ?>" aria-label="<?= e($siteName) ?>, kembali ke beranda">
                 <span class="brand__mark"><img src="<?= e(url('logo.png')) ?>" alt="" width="64" height="43"></span>
                 <span class="brand__text">
-                    <strong class="brand__name">UKLS</strong>
-                    <span class="brand__sub">Game top up</span>
+                    <strong class="brand__name"><?= e($siteName) ?></strong>
+                    <span class="brand__sub"><?= e($siteTagline) ?></span>
                 </span>
             </a>
             <?php if ($links !== []): ?>
@@ -102,6 +107,11 @@ function app_nav(?string $active = null): void
 
 function app_foot(bool $withFooter = true): void
 {
+    $siteName = site_setting('site_name', 'UKLS');
+    $footerText = site_setting('footer_text', 'Katalog, top up, pesanan. Selesai.');
+    $contactEmail = trim(site_setting('contact_email'));
+    $whatsappText = trim(site_setting('contact_whatsapp'));
+    $whatsappLink = whatsapp_url($whatsappText);
     ?>
     <?php if ($withFooter): ?>
         <footer class="site-foot">
@@ -109,11 +119,27 @@ function app_foot(bool $withFooter = true): void
                 <div class="site-foot__brand">
                     <span class="brand__mark"><img src="<?= e(url('logo.png')) ?>" alt="" width="64" height="43"></span>
                     <div>
-                        <strong>UKLS</strong>
-                        <span>Katalog, top up, pesanan. Selesai.</span>
+                        <strong><?= e($siteName) ?></strong>
+                        <span><?= e($footerText) ?></span>
                     </div>
                 </div>
-                <p>&copy; <?= date('Y') ?> UKLS. Semua harga dalam Rupiah.</p>
+                <div class="site-foot__meta">
+                    <p>&copy; <?= date('Y') ?> <?= e($siteName) ?>. Semua harga dalam Rupiah.</p>
+                    <?php if ($contactEmail !== '' || $whatsappText !== ''): ?>
+                        <p class="site-foot__contact">
+                            <?php if ($contactEmail !== ''): ?>
+                                <a href="mailto:<?= e($contactEmail) ?>"><?= e($contactEmail) ?></a>
+                            <?php endif; ?>
+                            <?php if ($whatsappText !== ''): ?>
+                                <?php if ($whatsappLink !== ''): ?>
+                                    <a href="<?= e($whatsappLink) ?>" target="_blank" rel="noopener">WhatsApp <?= e($whatsappText) ?></a>
+                                <?php else: ?>
+                                    <span>WhatsApp <?= e($whatsappText) ?></span>
+                                <?php endif; ?>
+                            <?php endif; ?>
+                        </p>
+                    <?php endif; ?>
+                </div>
             </div>
         </footer>
     <?php endif; ?>

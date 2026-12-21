@@ -100,7 +100,7 @@ app_nav('profile');
             <div>
                 <p class="eyebrow">Akun</p>
                 <h1>Profil kamu.</h1>
-                <p>Perbarui informasi akun dan kata sandi yang dipakai untuk masuk ke UKLS.</p>
+                <p>Perbarui informasi akun dan kata sandi yang dipakai untuk masuk ke <?= e(site_setting('site_name', 'UKLS')) ?>.</p>
             </div>
             <div class="page-head__actions">
                 <span class="badge <?= $user['level'] === 'admin' ? 'badge--admin' : 'badge--user' ?>"><?= e($user['level']) ?></span>

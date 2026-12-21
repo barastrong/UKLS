@@ -24,6 +24,11 @@ $image = image_url($order['Image_path'] ?? '');
 $ordersUrl = url($base . '/Topup/index.php');
 $catalogUrl = url($base . '/nextpage.php');
 $detailUrl = url($base . '/Penjelasan/flapybird.php?id=' . (int) $order['ID_PIC']);
+$statusKey = order_status_key($order['status'] ?? null);
+$payKey = (string) ($order['payment_method'] ?? '');
+$payLabel = payment_method_label($payKey);
+$payDestination = array_key_exists($payKey, payment_method_base()) ? trim(site_setting('payment_' . $payKey . '_destination', '')) : '';
+$paySteps = payment_steps_for($payKey);
 
 doc_head('Pesanan berhasil', 'checkout-page', [$style]);
 app_nav('orders');
@@ -52,6 +57,10 @@ app_nav('orders');
                         <div>
                             <dt>Nomor pesanan</dt>
                             <dd class="cell-mono">#<?= (int) $order['ID_TOPUP'] ?></dd>
+                        </div>
+                        <div>
+                            <dt>Status</dt>
+                            <dd><span class="badge badge--<?= e($statusKey) ?>"><?= e(order_status_label($order['status'] ?? null)) ?></span></dd>
                         </div>
                         <div>
                             <dt>ID Game</dt>
@@ -83,6 +92,23 @@ app_nav('orders');
                     <p class="eyebrow">Langkah berikutnya</p>
                     <h2>Pesanan tersimpan di akunmu.</h2>
                     <p>Detail pesanan dapat dilihat kapan saja dari halaman pesanan. Untuk top up game lain, kembali ke katalog.</p>
+                    <?php if ($statusKey === 'pending' && $payKey !== '' && $paySteps !== []): ?>
+                        <div class="receipt-payment">
+                            <p class="eyebrow">Pembayaran</p>
+                            <h3><?= e($payLabel) ?></h3>
+                            <?php if ($payDestination !== ''): ?>
+                                <div class="receipt-destination">
+                                    <span>Tujuan pembayaran</span>
+                                    <strong><?= e($payDestination) ?></strong>
+                                </div>
+                            <?php endif; ?>
+                            <ol>
+                                <?php foreach ($paySteps as $step): ?>
+                                    <li><?= e($step) ?></li>
+                                <?php endforeach; ?>
+                            </ol>
+                        </div>
+                    <?php endif; ?>
                     <div class="receipt-actions">
                         <a class="btn btn--block" href="<?= e($ordersUrl) ?>">Lihat semua pesanan</a>
                         <a class="btn btn--ghost btn--block" href="<?= e($catalogUrl) ?>">Kembali ke katalog</a>

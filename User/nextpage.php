@@ -25,9 +25,9 @@ app_nav('catalog');
     <div class="wrap">
         <section class="page-head">
             <div>
-                <p class="eyebrow">Katalog game</p>
-                <h1>Pilih game, lalu top up.</h1>
-                <p>Daftar game yang tersedia di UKLS. Buka detail untuk membaca deskripsi, atau langsung isi pesanan.</p>
+                <p class="eyebrow"><?= e(site_setting('catalog_eyebrow', 'Katalog game')) ?></p>
+                <h1><?= e(site_setting('catalog_heading', 'Pilih game, lalu top up.')) ?></h1>
+                <p><?= e(site_setting('catalog_intro', 'Daftar game yang tersedia di UKLS. Buka detail untuk membaca deskripsi, atau langsung isi pesanan.')) ?></p>
             </div>
             <div class="page-head__actions">
                 <span class="catalog-count"><?= count($products) ?> judul tersedia</span>

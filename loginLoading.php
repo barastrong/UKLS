@@ -34,4 +34,4 @@ if (password_needs_rehash($stored, PASSWORD_DEFAULT)) {
 session_regenerate_id(true);
 $_SESSION['user'] = ['id' => (int) $user['ID']];
 flash('Selamat datang, ' . $user['Username'] . '.');
-redirect($user['Level'] === 'admin' ? 'Admin/nextpage.php' : 'User/nextpage.php');
+redirect($user['Level'] === 'admin' ? 'Admin/dashboard.php' : 'User/nextpage.php');
