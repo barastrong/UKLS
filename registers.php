@@ -59,7 +59,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
     }
 }
 
-doc_head('Daftar', 'auth-page', 'registers.css');
+doc_head('Daftar', 'auth-page', ['login.css', 'registers.css']);
 ?>
 <main class="auth-shell">
     <section class="auth-brand" aria-label="Tentang UKLS">

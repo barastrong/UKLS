@@ -117,6 +117,35 @@ function app_foot(bool $withFooter = true): void
             </div>
         </footer>
     <?php endif; ?>
+    <script>
+    (() => {
+        document.querySelectorAll('input[type="password"]').forEach((input) => {
+            if (input.dataset.passwordToggle === 'ready') return;
+            input.dataset.passwordToggle = 'ready';
+            const wrapper = document.createElement('div');
+            wrapper.className = 'password-field';
+            input.parentNode.insertBefore(wrapper, input);
+            wrapper.appendChild(input);
+            const eye = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg>';
+            const eyeOff = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/><path d="M3 3l18 18"/></svg>';
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'password-toggle';
+            button.innerHTML = eye;
+            button.setAttribute('aria-label', 'Tampilkan password');
+            button.setAttribute('aria-pressed', 'false');
+            if (input.id) button.setAttribute('aria-controls', input.id);
+            button.addEventListener('click', () => {
+                const show = input.type === 'password';
+                input.type = show ? 'text' : 'password';
+                button.innerHTML = show ? eyeOff : eye;
+                button.setAttribute('aria-label', show ? 'Sembunyikan password' : 'Tampilkan password');
+                button.setAttribute('aria-pressed', show ? 'true' : 'false');
+            });
+            wrapper.appendChild(button);
+        });
+    })();
+    </script>
 </body>
 </html>
 <?php

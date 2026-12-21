@@ -699,6 +699,52 @@ h4 {
     box-shadow: 0 0 0 4px var(--primary);
 }
 
+.password-field {
+    display: flex;
+    align-items: stretch;
+    gap: 8px;
+    min-width: 0;
+}
+
+.password-field input {
+    flex: 1 1 0;
+    width: auto;
+    min-width: 0;
+}
+
+.password-toggle {
+    flex: 0 0 auto;
+    display: grid;
+    place-items: center;
+    width: 44px;
+    min-height: 44px;
+    padding: 0;
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius-sm);
+    background: #FFFFFF;
+    color: var(--ink-soft);
+    cursor: pointer;
+    transition: border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease;
+}
+
+.password-toggle svg {
+    display: block;
+    width: 20px;
+    height: 20px;
+}
+
+.password-toggle:hover {
+    border-color: var(--ink);
+    background: var(--bg);
+    color: var(--ink);
+}
+
+.password-toggle:focus-visible {
+    outline: 2px solid var(--ink);
+    outline-offset: 2px;
+    box-shadow: 0 0 0 4px var(--primary);
+}
+
 .field input[type='file'] {
     padding: 8px;
     border-style: dashed;

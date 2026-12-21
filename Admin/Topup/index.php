@@ -5,7 +5,7 @@ require_once __DIR__ . '/../../layout.php';
 boot();
 require_login('admin');
 
-$style = 'Admin/Topup/index.css';
+$style = ['User/Topup/index.css', 'Admin/Topup/index.css'];
 $orders = rows(
     'SELECT t.*, p.Username
      FROM topup t
@@ -17,7 +17,7 @@ foreach ($orders as $item) {
     $total += (float) $item['Price'];
 }
 
-doc_head('Pesanan', '', [$style]);
+doc_head('Pesanan', '', $style);
 app_nav('orders');
 ?>
 <main class="site-main">

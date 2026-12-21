@@ -1,5 +1,3 @@
-@import url('login.css');
-
 .auth-card--wide {
     width: min(100%, 460px);
 }
