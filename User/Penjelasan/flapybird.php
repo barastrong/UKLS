@@ -4,10 +4,10 @@ declare(strict_types=1);
 $requiredLevel = $requiredLevel ?? 'user';
 require_once __DIR__ . '/../../layout.php';
 boot();
-$user = require_login($requiredLevel);
+$user = $requiredLevel === 'admin' ? require_login('admin') : current_user();
 $style = $style ?? 'User/Penjelasan/flapybirds.css';
-$base = $user['level'] === 'admin' ? 'Admin' : 'User';
-$isAdmin = $base === 'Admin';
+$isAdmin = $user !== null && $user['level'] === 'admin';
+$base = $isAdmin ? 'Admin' : 'User';
 
 $idRaw = isset($_GET['id']) && is_string($_GET['id']) ? $_GET['id'] : '';
 $id = ctype_digit($idRaw) ? (int) $idRaw : 0;
@@ -23,7 +23,7 @@ if (!$product) {
     redirect($base . '/nextpage.php');
 }
 
-$stats = rating_stats($id, (int) $user['id']);
+$stats = rating_stats($id, $user !== null ? (int) $user['id'] : null);
 $sections = [];
 foreach ([['display', 'Penjelasan2'], ['display2', 'Penjelasan3'], ['display3', 'Penjelasan4']] as [$labelKey, $textKey]) {
     $label = trim((string) ($product[$labelKey] ?? ''));
@@ -116,7 +116,9 @@ app_nav('catalog');
                         <small class="rating-empty">Belum ada penilaian untuk game ini.</small>
                     <?php endif; ?>
                 </div>
-                <?php if (!$isAdmin): ?>
+                <?php if (!$user): ?>
+                    <p class="form-hint">Masuk untuk memberi penilaian pada game ini. <a href="<?= e(url('login.php')) ?>">Masuk</a></p>
+                <?php elseif (!$isAdmin): ?>
                     <form class="rating-form" action="<?= e($ratingAction) ?>" method="post">
                         <?= csrf_field() ?>
                         <input type="hidden" name="id" value="<?= $id ?>">

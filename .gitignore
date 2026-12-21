@@ -20,3 +20,4 @@ Desktop.ini
 # Logs / temp
 *.log
 *.tmp
+tests/*

@@ -201,7 +201,7 @@ function require_login(?string $level = null): array
     $user = current_user();
     if (!$user) {
         flash('Silakan masuk terlebih dahulu.', 'error');
-        redirect('index.php');
+        redirect('login.php');
     }
     if ($level !== null && $user['level'] !== $level) {
         flash('Anda tidak memiliki akses ke halaman tersebut.', 'error');
@@ -267,24 +267,48 @@ function upload_image(array $file): string
     }
     $original = (string) ($file['name'] ?? '');
     $ext = strtolower(pathinfo($original, PATHINFO_EXTENSION));
-    if (!in_array($ext, ['jpg', 'jpeg', 'png'], true)) {
-        throw new RuntimeException('Format gambar harus JPG, JPEG, atau PNG.');
+    if (!in_array($ext, ['jpg', 'jpeg', 'png', 'webp'], true)) {
+        throw new RuntimeException('Format gambar harus JPG, JPEG, PNG, atau WebP.');
     }
     $tmp = (string) ($file['tmp_name'] ?? '');
     if ($tmp === '' || !is_uploaded_file($tmp)) {
         throw new RuntimeException('Berkas gambar tidak valid.');
     }
     $info = @getimagesize($tmp);
-    if ($info === false || !in_array($info[2] ?? 0, [IMAGETYPE_JPEG, IMAGETYPE_PNG], true)) {
-        throw new RuntimeException('Berkas yang diunggah bukan gambar JPG atau PNG yang valid.');
+    if ($info === false || !in_array($info[2] ?? 0, [IMAGETYPE_JPEG, IMAGETYPE_PNG, IMAGETYPE_WEBP], true)) {
+        throw new RuntimeException('Berkas yang diunggah bukan gambar JPG, PNG, atau WebP yang valid.');
+    }
+    if (!function_exists('imagewebp')) {
+        throw new RuntimeException('Konversi WebP tidak tersedia di server.');
+    }
+    $image = match ($info[2]) {
+        IMAGETYPE_JPEG => @imagecreatefromjpeg($tmp),
+        IMAGETYPE_PNG => @imagecreatefrompng($tmp),
+        IMAGETYPE_WEBP => @imagecreatefromwebp($tmp),
+        default => false,
+    };
+    if (!$image) {
+        throw new RuntimeException('Gambar gagal dibaca untuk dikonversi.');
+    }
+    if (!imageistruecolor($image)) {
+        imagepalettetotruecolor($image);
+    }
+    if ($info[2] === IMAGETYPE_PNG || $info[2] === IMAGETYPE_WEBP) {
+        imagealphablending($image, false);
+        imagesavealpha($image, true);
     }
     $dir = __DIR__ . '/Admin/Produk/uploads';
     if (!is_dir($dir) && !mkdir($dir, 0775, true)) {
+        imagedestroy($image);
         throw new RuntimeException('Folder upload tidak tersedia.');
     }
-    $filename = bin2hex(random_bytes(8)) . '.' . $ext;
-    if (!move_uploaded_file($tmp, $dir . '/' . $filename)) {
-        throw new RuntimeException('Gambar gagal disimpan.');
+    $filename = bin2hex(random_bytes(8)) . '.webp';
+    $target = $dir . '/' . $filename;
+    $saved = @imagewebp($image, $target, 82);
+    imagedestroy($image);
+    if (!$saved || !is_file($target)) {
+        @unlink($target);
+        throw new RuntimeException('Gambar gagal dikonversi ke WebP.');
     }
     return 'uploads/' . $filename;
 }
@@ -464,8 +488,7 @@ function payment_default_instructions(): array
 {
     return [
         'qris' => [
-            'Buat pesanan terlebih dahulu untuk mendapatkan nomor pesanan.',
-            'Scan kode QRIS yang dikirim admin menggunakan aplikasi e-wallet atau mobile banking.',
+            'Scan kode QRIS di atas menggunakan aplikasi e-wallet atau mobile banking.',
             'Pastikan nominal yang dibayar sama dengan total pesanan.',
             'Simpan bukti pembayaran sampai pesanan diproses.',
         ],
@@ -555,6 +578,7 @@ function site_settings_defaults(): array
         $defaults['payment_' . $key . '_destination'] = '';
         $defaults['payment_' . $key . '_steps'] = implode("\n", $instructions[$key] ?? []);
     }
+    $defaults['payment_qris_image'] = '';
     return $defaults;
 }
 
@@ -756,7 +780,12 @@ function payment_destinations(): array
     return $result;
 }
 
-function place_order(int $userId, int $picId, int $gameId, int $qty, string $email, string $paymentMethod): int
+function payment_qris_image_url(): string
+{
+    return image_url(site_setting('payment_qris_image', ''));
+}
+
+function place_order(?int $userId, int $picId, int $gameId, int $qty, string $email, string $paymentMethod): int
 {
     if ($gameId < 1 || $gameId > 2147483647) {
         throw new RuntimeException('ID Game harus berupa angka antara 1 dan 2147483647.');
@@ -768,6 +797,9 @@ function place_order(int $userId, int $picId, int $gameId, int $qty, string $ema
         throw new RuntimeException('Metode pembayaran tidak valid.');
     }
     $email = trim($email);
+    if ($userId === null && $email === '') {
+        throw new RuntimeException('Email wajib diisi untuk pesanan tanpa akun.');
+    }
     if ($email !== '' && (!filter_var($email, FILTER_VALIDATE_EMAIL) || text_len($email) > 250)) {
         throw new RuntimeException('Format email tidak valid.');
     }
@@ -779,20 +811,28 @@ function place_order(int $userId, int $picId, int $gameId, int $qty, string $ema
     if ($total > 99999999.99) {
         throw new RuntimeException('Total pesanan melebihi batas harga.');
     }
-    $orderId = exec_sql(
-        'INSERT INTO topup (ID_PIC, Nama, User_ID, Email, Quantity, Image_path, ID, Price, payment_method) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
-        [
-            $picId,
-            $product['Nama'],
-            $gameId,
-            $email,
-            (string) $qty,
-            (string) ($product['Image_path'] ?? ''),
-            $userId,
-            number_format($total, 2, '.', ''),
-            $paymentMethod,
-        ]
-    );
+    $params = [
+        $picId,
+        $product['Nama'],
+        $gameId,
+        $email,
+        (string) $qty,
+        (string) ($product['Image_path'] ?? ''),
+        number_format($total, 2, '.', ''),
+        $paymentMethod,
+    ];
+    if ($userId === null) {
+        $orderId = exec_sql(
+            'INSERT INTO topup (ID_PIC, Nama, User_ID, Email, Quantity, Image_path, ID, Price, payment_method) VALUES (?, ?, ?, ?, ?, ?, NULL, ?, ?)',
+            $params
+        );
+    } else {
+        array_splice($params, 6, 0, [$userId]);
+        $orderId = exec_sql(
+            'INSERT INTO topup (ID_PIC, Nama, User_ID, Email, Quantity, Image_path, ID, Price, payment_method) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+            $params
+        );
+    }
     if ($orderId <= 0) {
         throw new RuntimeException('Pesanan gagal disimpan.');
     }

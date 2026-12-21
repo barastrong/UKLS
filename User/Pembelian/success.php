@@ -4,20 +4,27 @@ declare(strict_types=1);
 $requiredLevel = $requiredLevel ?? 'user';
 require_once __DIR__ . '/../../layout.php';
 boot();
-$user = require_login($requiredLevel);
+$user = $requiredLevel === 'admin' ? require_login('admin') : current_user();
 $style = $style ?? 'User/Pembelian/index.css';
-$base = $user['level'] === 'admin' ? 'Admin' : 'User';
+$base = $user && $user['level'] === 'admin' ? 'Admin' : 'User';
+$fallbackPath = $user !== null ? $base . '/Topup/index.php' : $base . '/nextpage.php';
 
 $orderId = isset($_SESSION['last_order']) ? (int) $_SESSION['last_order'] : 0;
 if ($orderId < 1) {
     flash('Tidak ada pesanan untuk ditampilkan.', 'info');
-    redirect($base . '/Topup/index.php');
+    redirect($fallbackPath);
 }
 
-$order = row('SELECT * FROM topup WHERE ID_TOPUP = ? AND ID = ? LIMIT 1', [$orderId, (int) $user['id']]);
+$order = null;
+if ($user !== null) {
+    $order = row('SELECT * FROM topup WHERE ID_TOPUP = ? AND ID = ? LIMIT 1', [$orderId, (int) $user['id']]);
+}
+if (!$order && !empty($_SESSION['last_order_guest'])) {
+    $order = row('SELECT * FROM topup WHERE ID_TOPUP = ? AND ID IS NULL LIMIT 1', [$orderId]);
+}
 if (!$order) {
     flash('Pesanan tidak ditemukan.', 'error');
-    redirect($base . '/Topup/index.php');
+    redirect($fallbackPath);
 }
 
 $image = image_url($order['Image_path'] ?? '');
@@ -29,6 +36,7 @@ $payKey = (string) ($order['payment_method'] ?? '');
 $payLabel = payment_method_label($payKey);
 $payDestination = array_key_exists($payKey, payment_method_base()) ? trim(site_setting('payment_' . $payKey . '_destination', '')) : '';
 $paySteps = payment_steps_for($payKey);
+$payQrisImage = $payKey === 'qris' ? payment_qris_image_url() : '';
 
 doc_head('Pesanan berhasil', 'checkout-page', [$style]);
 app_nav('orders');
@@ -39,7 +47,7 @@ app_nav('orders');
             <div class="receipt-head">
                 <p class="eyebrow">Pesanan tercatat</p>
                 <h1>Terima kasih, pesananmu sudah masuk.</h1>
-                <p class="lead">Simpan nomor pesanan berikut. Kamu bisa melihat riwayat lengkap di halaman pesanan.</p>
+                <p class="lead"><?= $user !== null ? 'Simpan nomor pesanan berikut. Kamu bisa melihat riwayat lengkap di halaman pesanan.' : 'Simpan nomor pesanan berikut untuk konfirmasi ke admin. Pesanan tanpa akun tidak tersimpan di riwayat.' ?></p>
             </div>
             <?= flash_html() ?>
             <div class="receipt-grid">
@@ -90,12 +98,36 @@ app_nav('orders');
                 </div>
                 <aside class="receipt-aside">
                     <p class="eyebrow">Langkah berikutnya</p>
-                    <h2>Pesanan tersimpan di akunmu.</h2>
-                    <p>Detail pesanan dapat dilihat kapan saja dari halaman pesanan. Untuk top up game lain, kembali ke katalog.</p>
+                    <h2><?= $user !== null ? 'Pesanan tersimpan di akunmu.' : 'Pesananmu sudah tercatat.' ?></h2>
+                    <p><?= $user !== null ? 'Detail pesanan dapat dilihat kapan saja dari halaman pesanan.' : 'Simpan nomor pesanan ini untuk konfirmasi ke admin.' ?> Untuk top up game lain, kembali ke katalog.</p>
                     <?php if ($statusKey === 'pending' && $payKey !== '' && $paySteps !== []): ?>
                         <div class="receipt-payment">
                             <p class="eyebrow">Pembayaran</p>
                             <h3><?= e($payLabel) ?></h3>
+                            <?php if ($payKey === 'qris'): ?>
+                                <div class="qr-pay qr-pay--receipt">
+                                    <div class="qr-pay__head">
+                                        <span class="qr-pay__brand">QRIS</span>
+                                        <span>Scan untuk membayar</span>
+                                    </div>
+                                    <?php if ($payQrisImage !== ''): ?>
+                                        <img class="qr-pay__image" src="<?= e($payQrisImage) ?>" alt="Kode QRIS pembayaran pesanan #<?= (int) $order['ID_TOPUP'] ?>" width="220" height="220">
+                                        <dl class="qr-pay__meta">
+                                            <div>
+                                                <dt>Total bayar</dt>
+                                                <dd><?= e(rupiah($order['Price'])) ?></dd>
+                                            </div>
+                                            <div>
+                                                <dt>Nomor pesanan</dt>
+                                                <dd class="cell-mono">#<?= (int) $order['ID_TOPUP'] ?></dd>
+                                            </div>
+                                        </dl>
+                                        <p class="qr-pay__note">Nominal sudah sesuai total pesanan. Scan dengan aplikasi e-wallet atau mobile banking.</p>
+                                    <?php else: ?>
+                                        <p class="qr-pay__missing">Kode QRIS belum tersedia. Hubungi admin untuk menyelesaikan pembayaran.</p>
+                                    <?php endif; ?>
+                                </div>
+                            <?php endif; ?>
                             <?php if ($payDestination !== ''): ?>
                                 <div class="receipt-destination">
                                     <span>Tujuan pembayaran</span>
@@ -110,7 +142,11 @@ app_nav('orders');
                         </div>
                     <?php endif; ?>
                     <div class="receipt-actions">
-                        <a class="btn btn--block" href="<?= e($ordersUrl) ?>">Lihat semua pesanan</a>
+                        <?php if ($user !== null): ?>
+                            <a class="btn btn--block" href="<?= e($ordersUrl) ?>">Lihat semua pesanan</a>
+                        <?php else: ?>
+                            <a class="btn btn--block" href="<?= e($catalogUrl) ?>">Top up lagi</a>
+                        <?php endif; ?>
                         <a class="btn btn--ghost btn--block" href="<?= e($catalogUrl) ?>">Kembali ke katalog</a>
                     </div>
                 </aside>

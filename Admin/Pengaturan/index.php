@@ -9,6 +9,7 @@ $style = 'Admin/Pengaturan/index.css';
 $fields = site_settings_fields();
 $baseMethods = payment_method_base();
 $saved = site_settings();
+$qrisImage = payment_qris_image_url();
 
 $old = $_SESSION['settings_old'] ?? null;
 unset($_SESSION['settings_old']);
@@ -64,7 +65,7 @@ app_nav('settings');
         </section>
         <?= flash_html() ?>
 
-        <form class="settings-form" action="<?= e(url('Admin/Pengaturan/update.php')) ?>" method="post">
+        <form class="settings-form" action="<?= e(url('Admin/Pengaturan/update.php')) ?>" method="post" enctype="multipart/form-data">
             <?= csrf_field() ?>
 
             <section class="form-section" aria-labelledby="settings-identity">
@@ -122,8 +123,26 @@ app_nav('settings');
                             </div>
                             <div class="field">
                                 <label for="<?= e($destId) ?>">Tujuan pembayaran (opsional)</label>
-                                <input id="<?= e($destId) ?>" type="text" name="<?= e($prefix) ?>destination" value="<?= e($value($prefix . 'destination')) ?>" maxlength="200" placeholder="Nomor tujuan, rekening, atau tautan QRIS">
+                                <input id="<?= e($destId) ?>" type="text" name="<?= e($prefix) ?>destination" value="<?= e($value($prefix . 'destination')) ?>" maxlength="200" placeholder="Nomor tujuan, rekening, atau nama merchant">
                             </div>
+                            <?php if ($key === 'qris'): ?>
+                                <div class="field field--full">
+                                    <label for="pay-qris-image">Gambar QRIS</label>
+                                    <?php if ($qrisImage !== ''): ?>
+                                        <div class="qr-preview">
+                                            <img src="<?= e($qrisImage) ?>" alt="Pratinjau kode QRIS" width="160" height="160">
+                                        </div>
+                                    <?php endif; ?>
+                                    <input id="pay-qris-image" type="file" name="payment_qris_image" accept="image/jpeg,image/png,image/webp">
+                                    <small>Unggah gambar QRIS merchant (PNG/JPG/WebP, maks. 2 MB, otomatis dikonversi ke WebP). Gambar tampil di checkout dan halaman pembayaran.</small>
+                                </div>
+                                <?php if ($qrisImage !== ''): ?>
+                                    <label class="qr-remove">
+                                        <input type="checkbox" name="payment_qris_image_remove" value="1">
+                                        <span>Hapus gambar QRIS saat ini</span>
+                                    </label>
+                                <?php endif; ?>
+                            <?php endif; ?>
                             <div class="field">
                                 <label for="<?= e($stepsId) ?>">Langkah pembayaran</label>
                                 <textarea id="<?= e($stepsId) ?>" name="<?= e($prefix) ?>steps" rows="5" maxlength="1200"><?= e($value($prefix . 'steps')) ?></textarea>

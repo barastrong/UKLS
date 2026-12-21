@@ -4,7 +4,7 @@ declare(strict_types=1);
 $requiredLevel = $requiredLevel ?? 'user';
 require_once __DIR__ . '/../layout.php';
 boot();
-$user = require_login($requiredLevel);
+$user = $requiredLevel === 'admin' ? require_login('admin') : current_user();
 $style = $style ?? 'User/nexts.css';
 
 $products = rows(
@@ -16,7 +16,7 @@ $products = rows(
      ORDER BY i.ID_PIC ASC'
 );
 
-$base = $user['level'] === 'admin' ? 'Admin' : 'User';
+$base = $user && $user['level'] === 'admin' ? 'Admin' : 'User';
 
 doc_head('Katalog', '', [$style]);
 app_nav('catalog');
@@ -37,8 +37,8 @@ app_nav('catalog');
         <?php if ($products === []): ?>
             <section class="empty-state">
                 <h2>Belum ada game</h2>
-                <p>Katalog masih kosong.<?= $user['level'] === 'admin' ? ' Tambahkan produk pertama dari halaman kelola produk.' : ' Silakan kembali lagi nanti.' ?></p>
-                <?php if ($user['level'] === 'admin'): ?>
+                <p>Katalog masih kosong.<?= $user && $user['level'] === 'admin' ? ' Tambahkan produk pertama dari halaman kelola produk.' : ' Silakan kembali lagi nanti.' ?></p>
+                <?php if ($user && $user['level'] === 'admin'): ?>
                     <a class="btn" href="<?= e(url('Admin/Produk/index.php')) ?>">Kelola produk</a>
                 <?php endif; ?>
             </section>

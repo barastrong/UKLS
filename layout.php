@@ -67,7 +67,10 @@ function app_nav(?string $active = null): void
         $roleLabel = $user['level'] === 'admin' ? 'Admin' : 'User';
     } else {
         $home = 'index.php';
-        $links = [];
+        $links = [
+            'home' => ['Beranda', 'index.php'],
+            'catalog' => ['Katalog', 'User/nextpage.php'],
+        ];
         $roleLabel = '';
     }
     ?>
@@ -98,6 +101,11 @@ function app_nav(?string $active = null): void
                         <?= csrf_field() ?>
                         <button class="link-btn" type="submit">Keluar</button>
                     </form>
+                </div>
+            <?php else: ?>
+                <div class="site-head__account site-head__guest">
+                    <a class="link-btn" href="<?= e(url('login.php')) ?>">Masuk</a>
+                    <a class="btn btn--sm" href="<?= e(url('registers.php')) ?>">Daftar</a>
                 </div>
             <?php endif; ?>
         </div>

@@ -26,8 +26,8 @@ app_nav('orders');
         <section class="page-head">
             <div>
                 <p class="eyebrow">Semua transaksi</p>
-                <h1>Pesanan pengguna.</h1>
-                <p>Pantau seluruh top up yang tercatat, termasuk akun pemesan, ID game tujuan, dan total harga.</p>
+                <h1>Pesanan masuk.</h1>
+                <p>Pantau seluruh top up yang tercatat, termasuk pesanan tamu tanpa akun, ID game tujuan, dan total harga.</p>
             </div>
             <div class="page-head__actions">
                 <div class="order-stats">
@@ -68,6 +68,7 @@ app_nav('orders');
                                 $image = image_url($order['Image_path'] ?? '');
                                 $detailUrl = url('Admin/Penjelasan/flapybird.php?id=' . (int) $order['ID_PIC']);
                                 $username = (string) ($order['Username'] ?? '');
+                                $isGuest = $order['ID'] === null;
                                 $statusKey = order_status_key($order['status'] ?? null);
                                 ?>
                                 <tr>
@@ -87,8 +88,8 @@ app_nav('orders');
                                         </div>
                                     </td>
                                     <td>
-                                        <strong class="order-user"><?= e($username !== '' ? $username : 'Pengguna #' . (int) $order['ID']) ?></strong>
-                                        <span class="order-date">ID akun #<?= (int) $order['ID'] ?></span>
+                                        <strong class="order-user"><?= e($isGuest ? 'Tamu' : ($username !== '' ? $username : 'Pengguna #' . (int) $order['ID'])) ?></strong>
+                                        <span class="order-date"><?= $isGuest ? 'Tanpa akun · ' . e($order['Email']) : 'ID akun #' . (int) $order['ID'] ?></span>
                                     </td>
                                     <td class="cell-mono"><?= e($order['User_ID']) ?></td>
                                     <td><?= e($order['Quantity']) ?> item</td>

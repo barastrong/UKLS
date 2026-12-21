@@ -345,6 +345,131 @@
     line-height: 1.55;
 }
 
+.qr-pay {
+    display: grid;
+    justify-items: center;
+    gap: 10px;
+    margin: 0 0 12px;
+    padding: 14px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    background: #FFFFFF;
+    text-align: center;
+}
+
+.qr-pay__head {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    color: var(--muted);
+    font-family: var(--mono);
+    font-size: 0.6875rem;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+}
+
+.qr-pay__brand {
+    display: inline-flex;
+    align-items: center;
+    min-height: 24px;
+    padding: 2px 8px;
+    border: 1px solid var(--ink);
+    border-radius: var(--radius-sm);
+    background: var(--primary);
+    color: var(--ink);
+    font-family: var(--display);
+    font-size: 0.75rem;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+}
+
+.qr-pay__image {
+    display: block;
+    width: auto;
+    max-width: min(260px, 100%);
+    max-height: 280px;
+    padding: 10px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    background: #FFFFFF;
+    object-fit: contain;
+}
+
+.qr-pay__note {
+    margin: 0;
+    color: var(--muted);
+    font-size: 0.8125rem;
+    line-height: 1.5;
+}
+
+.qr-pay__missing {
+    margin: 0;
+    padding: 12px 14px;
+    border: 1px dashed var(--line-strong);
+    border-radius: var(--radius-sm);
+    background: var(--bg);
+    color: var(--muted);
+    font-size: 0.8125rem;
+    line-height: 1.55;
+}
+
+.qr-pay__meta {
+    display: grid;
+    gap: 6px;
+    width: 100%;
+    margin: 0;
+    padding: 10px 12px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    background: var(--bg);
+    text-align: left;
+}
+
+.qr-pay__meta div {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 10px;
+}
+
+.qr-pay__meta dt {
+    color: var(--muted);
+    font-family: var(--mono);
+    font-size: 0.6875rem;
+    font-weight: 600;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+}
+
+.qr-pay__meta dd {
+    margin: 0;
+    color: var(--ink);
+    font-size: 0.8125rem;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+}
+
+.qr-pay__meta dd.cell-mono {
+    font-family: var(--mono);
+}
+
+.receipt-aside .receipt-payment .qr-pay p.qr-pay__note {
+    margin: 0;
+    color: var(--muted);
+    font-size: 0.8125rem;
+    line-height: 1.5;
+}
+
+.receipt-aside .receipt-payment .qr-pay p.qr-pay__missing {
+    margin: 0;
+    color: var(--muted);
+    font-size: 0.8125rem;
+    line-height: 1.55;
+}
+
 .receipt-actions {
     display: grid;
     gap: 10px;

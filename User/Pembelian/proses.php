@@ -4,10 +4,10 @@ declare(strict_types=1);
 $requiredLevel = $requiredLevel ?? 'user';
 require_once __DIR__ . '/../../layout.php';
 boot();
-$user = require_login($requiredLevel);
+$user = $requiredLevel === 'admin' ? require_login('admin') : current_user();
 require_post_csrf();
 
-$base = $user['level'] === 'admin' ? 'Admin' : 'User';
+$base = $user && $user['level'] === 'admin' ? 'Admin' : 'User';
 $idRaw = field('id_produk');
 $productId = ctype_digit($idRaw) ? (int) $idRaw : 0;
 
@@ -27,7 +27,11 @@ $qtyRaw = field('jumlah');
 $email = field('email');
 $paymentMethod = field('metode');
 if ($email === '') {
-    $email = $user['email'];
+    $email = $user['email'] ?? '';
+}
+if ($user === null && $email === '') {
+    flash('Email wajib diisi untuk pesanan tanpa akun.', 'error');
+    redirect($base . '/Pembelian/index.php?id=' . $productId);
 }
 
 if (!ctype_digit($gameIdRaw)) {
@@ -45,8 +49,9 @@ if (!array_key_exists($paymentMethod, payment_methods())) {
 }
 
 try {
-    $orderId = place_order((int) $user['id'], $productId, (int) $gameIdRaw, (int) $qtyRaw, $email, $paymentMethod);
+    $orderId = place_order($user !== null ? (int) $user['id'] : null, $productId, (int) $gameIdRaw, (int) $qtyRaw, $email, $paymentMethod);
     $_SESSION['last_order'] = $orderId;
+    $_SESSION['last_order_guest'] = $user === null;
     flash('Pesanan berhasil dibuat.');
     redirect($base . '/Pembelian/success.php');
 } catch (RuntimeException $exception) {

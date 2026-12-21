@@ -90,6 +90,38 @@
     font-size: 0.9rem;
 }
 
+.qr-preview {
+    width: min(180px, 100%);
+    padding: 10px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    background: #FFFFFF;
+}
+
+.qr-preview img {
+    width: 100%;
+    aspect-ratio: 1;
+    object-fit: contain;
+}
+
+.qr-remove {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 44px;
+    color: var(--ink-soft);
+    font-size: 0.8125rem;
+    cursor: pointer;
+}
+
+.qr-remove input {
+    width: 18px;
+    height: 18px;
+    margin: 0;
+    accent-color: var(--ink);
+    cursor: pointer;
+}
+
 .settings-save {
     position: sticky;
     bottom: 12px;

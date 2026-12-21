@@ -6,6 +6,6 @@ boot();
 
 $user = current_user();
 if (!$user) {
-    redirect('index.php');
+    redirect('login.php');
 }
 redirect($user['level'] === 'admin' ? 'Admin/dashboard.php' : 'User/nextpage.php');

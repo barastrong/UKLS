@@ -104,6 +104,7 @@ app_nav('dashboard');
                                     <?php
                                     $status = order_status_key(isset($order['status']) ? (string) $order['status'] : null);
                                     $username = (string) ($order['Username'] ?? '');
+                                    $isGuest = $order['ID'] === null;
                                     ?>
                                     <tr>
                                         <td>
@@ -111,7 +112,7 @@ app_nav('dashboard');
                                             <span class="order-date"><?= e(tgl($order['Tanggal_Pembelian'] ?? null)) ?></span>
                                         </td>
                                         <td><strong class="dash-row-title"><?= e($order['Nama']) ?></strong></td>
-                                        <td><?= e($username !== '' ? $username : 'Pengguna #' . (int) $order['ID']) ?></td>
+                                        <td><?= e($isGuest ? 'Tamu' : ($username !== '' ? $username : 'Pengguna #' . (int) $order['ID'])) ?></td>
                                         <td><span class="badge badge--<?= e($status) ?>"><?= e(order_status_label($status)) ?></span></td>
                                         <td class="cell-strong"><?= e(rupiah($order['Price'])) ?></td>
                                     </tr>

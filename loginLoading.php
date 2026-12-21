@@ -10,21 +10,21 @@ $password = isset($_POST['Password']) && is_string($_POST['Password']) ? $_POST[
 
 if ($email === '' || $password === '') {
     flash('Email dan password wajib diisi.', 'error');
-    redirect('index.php');
+    redirect('login.php');
 }
 
 $user = row('SELECT ID, Username, Password, Level FROM pengguna WHERE Email = ? LIMIT 1', [$email]);
 
 if (!$user || $user['Password'] === null || !in_array($user['Level'], ['admin', 'user'], true)) {
     flash('Email atau password salah.', 'error');
-    redirect('index.php');
+    redirect('login.php');
 }
 
 $stored = (string) $user['Password'];
 
 if (!password_verify($password, $stored)) {
     flash('Email atau password salah.', 'error');
-    redirect('index.php');
+    redirect('login.php');
 }
 
 if (password_needs_rehash($stored, PASSWORD_DEFAULT)) {

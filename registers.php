@@ -50,7 +50,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                     [$username, password_hash($password, PASSWORD_DEFAULT), $email, 'user']
                 );
                 flash('Akun berhasil dibuat. Silakan masuk.');
-                redirect('index.php');
+                redirect('login.php');
             } catch (mysqli_sql_exception $exception) {
                 if ((int) $exception->getCode() === 1062) {
                     $errors[] = 'Username atau email sudah digunakan.';
@@ -115,7 +115,7 @@ doc_head('Daftar', 'auth-page', ['login.css', 'registers.css']);
                 </div>
                 <button class="btn btn--block" type="submit">Buat akun</button>
             </form>
-            <p class="auth-footer">Sudah punya akun? <a href="<?= e(url('index.php')) ?>">Masuk di sini</a></p>
+            <p class="auth-footer">Sudah punya akun? <a href="<?= e(url('login.php')) ?>">Masuk di sini</a></p>
         </div>
     </section>
 </main>

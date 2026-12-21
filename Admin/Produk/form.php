@@ -102,8 +102,8 @@ if (!defined('UKLS_PRODUCT_FORM')) {
                 <?php endif; ?>
                 <div class="field">
                     <label for="gambar"><?= $imageRequired ? 'Pilih gambar' : 'Ganti gambar (opsional)' ?></label>
-                    <input id="gambar" name="gambar" type="file" accept=".jpg,.jpeg,.png,image/jpeg,image/png"<?= $imageRequired ? ' required' : '' ?>>
-                    <small>Format JPG, JPEG, atau PNG. Maksimal 2 MB.</small>
+                    <input id="gambar" name="gambar" type="file" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"<?= $imageRequired ? ' required' : '' ?>>
+                    <small>Format JPG, PNG, atau WebP. Maksimal 2 MB, otomatis dikonversi ke WebP.</small>
                 </div>
                 <?php if (!$imageRequired): ?>
                     <p class="form-hint">Biarkan kosong jika gambar tidak diganti. Gambar lama akan dihapus setelah produk berhasil diperbarui.</p>

@@ -4,9 +4,9 @@ declare(strict_types=1);
 $requiredLevel = $requiredLevel ?? 'user';
 require_once __DIR__ . '/../../layout.php';
 boot();
-$user = require_login($requiredLevel);
+$user = $requiredLevel === 'admin' ? require_login('admin') : current_user();
 $style = $style ?? 'User/Pembelian/index.css';
-$base = $user['level'] === 'admin' ? 'Admin' : 'User';
+$base = $user && $user['level'] === 'admin' ? 'Admin' : 'User';
 
 $idRaw = isset($_GET['id']) && is_string($_GET['id']) ? $_GET['id'] : '';
 $id = ctype_digit($idRaw) ? (int) $idRaw : 0;
@@ -28,6 +28,7 @@ $catalogUrl = url($base . '/nextpage.php');
 $methods = payment_methods();
 $instructions = payment_instructions();
 $destinations = payment_destinations();
+$qrisImage = payment_qris_image_url();
 $defaultMethod = (string) array_key_first($methods);
 
 doc_head('Top up ' . $product['Nama'], 'checkout-page', [$style]);
@@ -66,9 +67,9 @@ app_nav('catalog');
                         <small>Antara 1 sampai 99 item.</small>
                     </div>
                     <div class="field field--full">
-                        <label for="email">Email (opsional)</label>
-                        <input type="email" id="email" name="email" maxlength="250" value="<?= e($user['email']) ?>" placeholder="nama@email.com">
-                        <small>Kosongkan untuk memakai email akun: <?= e($user['email'] !== '' ? $user['email'] : '-') ?></small>
+                        <label for="email">Email<?= $user ? ' (opsional)' : '' ?></label>
+                        <input type="email" id="email" name="email" maxlength="250" value="<?= e($user['email'] ?? '') ?>" placeholder="nama@email.com"<?= $user ? '' : ' required' ?>>
+                        <small><?= $user ? 'Kosongkan untuk memakai email akun: ' . e($user['email'] !== '' ? $user['email'] : '-') : 'Wajib diisi supaya pesanan tanpa akun bisa dikonfirmasi.' ?></small>
                     </div>
                     <div class="field field--full">
                         <span class="label" id="metode-label">Metode pembayaran</span>
@@ -83,6 +84,20 @@ app_nav('catalog');
                         <div class="pay-detail" aria-live="polite">
                             <?php foreach ($methods as $key => $label): ?>
                                 <div class="pay-detail__panel" data-pay-panel="<?= e($key) ?>"<?= $key === $defaultMethod ? '' : ' hidden' ?>>
+                                    <?php if ($key === 'qris'): ?>
+                                        <div class="qr-pay">
+                                            <div class="qr-pay__head">
+                                                <span class="qr-pay__brand">QRIS</span>
+                                                <span>Scan untuk membayar</span>
+                                            </div>
+                                            <?php if ($qrisImage !== ''): ?>
+                                                <img class="qr-pay__image" src="<?= e($qrisImage) ?>" alt="Kode QRIS pembayaran" width="220" height="220">
+                                                <p class="qr-pay__note">Scan dengan aplikasi e-wallet atau mobile banking.</p>
+                                            <?php else: ?>
+                                                <p class="qr-pay__missing">Kode QRIS belum tersedia. Hubungi admin untuk menyelesaikan pembayaran.</p>
+                                            <?php endif; ?>
+                                        </div>
+                                    <?php endif; ?>
                                     <strong>Cara bayar dengan <?= e($label) ?></strong>
                                     <?php if (($destinations[$key] ?? '') !== ''): ?>
                                         <p class="pay-destination"><span>Tujuan pembayaran</span><strong><?= e($destinations[$key]) ?></strong></p>
@@ -125,7 +140,7 @@ app_nav('catalog');
                         <span>Harga</span>
                         <strong><?= e(rupiah($product['Price'])) ?></strong>
                     </div>
-                    <p class="summary-note"><?= e(site_setting('checkout_note', 'Total akhir = harga × jumlah. Pesanan akan tercatat di daftar pesanan akunmu.')) ?></p>
+                    <p class="summary-note"><?= e($user !== null ? site_setting('checkout_note', 'Total akhir = harga × jumlah. Pesanan akan tercatat di daftar pesanan akunmu.') : 'Total akhir = harga × jumlah. Pesanan tanpa akun tidak muncul di riwayat; simpan nomor pesanan setelah checkout.') ?></p>
                 </div>
             </aside>
         </form>
