@@ -30,6 +30,7 @@ if (!$order) {
 $image = image_url($order['Image_path'] ?? '');
 $ordersUrl = url($base . '/Topup/index.php');
 $catalogUrl = url($base . '/nextpage.php');
+$receiptUrl = url($base . '/Struk/index.php?id=' . $orderId);
 $detailUrl = url($base . '/Penjelasan/flapybird.php?id=' . (int) $order['ID_PIC']);
 $statusKey = order_status_key($order['status'] ?? null);
 $payKey = (string) ($order['payment_method'] ?? '');
@@ -142,12 +143,13 @@ app_nav('orders');
                         </div>
                     <?php endif; ?>
                     <div class="receipt-actions">
+                        <a class="btn btn--block" href="<?= e($receiptUrl) ?>">Lihat struk</a>
                         <?php if ($user !== null): ?>
-                            <a class="btn btn--block" href="<?= e($ordersUrl) ?>">Lihat semua pesanan</a>
+                            <a class="btn btn--ghost btn--block" href="<?= e($ordersUrl) ?>">Lihat semua pesanan</a>
+                            <a class="btn btn--ghost btn--block" href="<?= e($catalogUrl) ?>">Kembali ke katalog</a>
                         <?php else: ?>
-                            <a class="btn btn--block" href="<?= e($catalogUrl) ?>">Top up lagi</a>
+                            <a class="btn btn--ghost btn--block" href="<?= e($catalogUrl) ?>">Top up lagi</a>
                         <?php endif; ?>
-                        <a class="btn btn--ghost btn--block" href="<?= e($catalogUrl) ?>">Kembali ke katalog</a>
                     </div>
                 </aside>
             </div>

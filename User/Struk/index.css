@@ -1,0 +1,346 @@
+.receipt-main {
+    padding-top: 28px;
+}
+
+.receipt-wrap {
+    max-width: 760px;
+}
+
+.receipt-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin-bottom: 18px;
+}
+
+.paper-receipt {
+    width: 100%;
+    padding: clamp(22px, 4vw, 36px);
+    border: 1px solid var(--ink);
+    border-top: 6px solid var(--primary);
+    border-radius: var(--radius);
+    background: #FFFFFF;
+    box-shadow: var(--shadow);
+}
+
+.paper-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 20px;
+    flex-wrap: wrap;
+    padding-bottom: 20px;
+    border-bottom: 1px dashed var(--line-strong);
+}
+
+.paper-brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.paper-brand img {
+    width: 58px;
+    height: auto;
+    padding: 3px 5px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    background: #FFFFFF;
+}
+
+.paper-brand div {
+    display: grid;
+    gap: 2px;
+}
+
+.paper-brand strong {
+    font-family: var(--display);
+    font-size: 1rem;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+}
+
+.paper-brand span {
+    color: var(--muted);
+    font-family: var(--mono);
+    font-size: 0.625rem;
+    font-weight: 500;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+}
+
+.paper-title {
+    text-align: right;
+}
+
+.paper-title .eyebrow {
+    justify-content: flex-end;
+}
+
+.paper-title h1 {
+    margin: 6px 0 8px;
+    font-family: var(--mono);
+    font-size: clamp(1.35rem, 3vw, 1.8rem);
+    font-weight: 600;
+    letter-spacing: -0.02em;
+}
+
+.paper-meta {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 14px;
+    margin: 0;
+    padding: 18px 0;
+    border-bottom: 1px dashed var(--line-strong);
+}
+
+.paper-meta div {
+    display: grid;
+    gap: 4px;
+    min-width: 0;
+}
+
+.paper-meta dt,
+.paper-lines dt,
+.paper-item span,
+.paper-item small,
+.paper-item__qty span {
+    color: var(--muted);
+    font-family: var(--mono);
+    font-size: 0.6875rem;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    line-height: 1.35;
+    text-transform: uppercase;
+}
+
+.paper-meta dd {
+    margin: 0;
+    color: var(--ink);
+    font-size: 0.875rem;
+    font-weight: 500;
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+}
+
+.paper-items {
+    display: grid;
+    gap: 16px;
+    padding: 20px 0;
+}
+
+.paper-item {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+}
+
+.paper-item img {
+    width: 72px;
+    height: 48px;
+    flex-shrink: 0;
+    object-fit: cover;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    background: var(--bg-deep);
+}
+
+.paper-item__body {
+    display: grid;
+    gap: 2px;
+    min-width: 0;
+}
+
+.paper-item__body strong {
+    color: var(--ink);
+    font-size: 0.95rem;
+    font-weight: 600;
+    line-height: 1.35;
+    overflow-wrap: anywhere;
+}
+
+.paper-item__body small {
+    font-size: 0.75rem;
+    letter-spacing: 0.03em;
+}
+
+.paper-item__qty {
+    display: grid;
+    gap: 2px;
+    margin-left: auto;
+    text-align: right;
+    white-space: nowrap;
+}
+
+.paper-item__qty strong {
+    color: var(--ink);
+    font-family: var(--mono);
+    font-size: 0.875rem;
+    font-weight: 600;
+}
+
+.paper-lines {
+    display: grid;
+    gap: 0;
+    margin: 0;
+    padding: 0;
+}
+
+.paper-lines div {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 8px 0;
+    border-bottom: 1px solid var(--line);
+}
+
+.paper-lines dd {
+    margin: 0;
+    color: var(--ink);
+    font-size: 0.8125rem;
+    font-weight: 500;
+    text-align: right;
+}
+
+.paper-total {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 14px 16px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    background: var(--bg);
+}
+
+.paper-total span {
+    color: #4B5563;
+    font-family: var(--mono);
+    font-size: 0.6875rem;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+}
+
+.paper-total strong {
+    color: var(--ink);
+    font-family: var(--display);
+    font-size: clamp(1.35rem, 2.6vw, 1.65rem);
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.1;
+}
+
+.paper-foot {
+    display: grid;
+    gap: 6px;
+    margin-top: 22px;
+    padding-top: 16px;
+    border-top: 1px dashed var(--line-strong);
+}
+
+.paper-foot p {
+    margin: 0;
+    color: #4B5563;
+    font-size: 0.8125rem;
+    line-height: 1.55;
+}
+
+.paper-foot .paper-contact {
+    display: flex;
+    gap: 4px 12px;
+    flex-wrap: wrap;
+}
+
+.paper-foot a {
+    color: var(--ink);
+    font-weight: 500;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+}
+
+.paper-foot small {
+    color: var(--muted);
+    font-size: 0.75rem;
+    line-height: 1.5;
+}
+
+@media (max-width: 520px) {
+    .paper-meta {
+        grid-template-columns: 1fr;
+        gap: 10px;
+    }
+
+    .paper-title {
+        text-align: left;
+    }
+
+    .paper-title .eyebrow {
+        justify-content: flex-start;
+    }
+
+    .paper-item {
+        flex-wrap: wrap;
+    }
+
+    .paper-item__qty {
+        margin-left: 0;
+        text-align: left;
+    }
+
+    .receipt-toolbar .btn {
+        width: 100%;
+    }
+}
+
+@media print {
+    @page {
+        margin: 14mm;
+    }
+
+    body {
+        background: #FFFFFF !important;
+    }
+
+    .skip-link,
+    .site-head,
+    .site-foot,
+    .receipt-toolbar,
+    .flash-stack {
+        display: none !important;
+    }
+
+    .site-main {
+        padding: 0 !important;
+    }
+
+    .wrap,
+    .receipt-wrap {
+        width: 100% !important;
+        max-width: none !important;
+        margin: 0 !important;
+    }
+
+    .paper-receipt {
+        padding: 0;
+        border: 0;
+        border-top: 2px solid #000000;
+        border-radius: 0;
+        box-shadow: none;
+    }
+
+    .badge {
+        border: 1px solid #000000;
+        background: #FFFFFF !important;
+        color: #000000 !important;
+    }
+
+    .paper-receipt,
+    .paper-receipt * {
+        print-color-adjust: exact;
+        -webkit-print-color-adjust: exact;
+    }
+}

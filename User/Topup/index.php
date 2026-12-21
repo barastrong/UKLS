@@ -89,11 +89,14 @@ app_nav('orders');
                                     <td><span class="badge badge--<?= e($statusKey) ?>"><?= e(order_status_label($order['status'] ?? null)) ?></span></td>
                                     <td class="cell-strong"><?= e(rupiah($order['Price'])) ?></td>
                                     <td>
-                                        <form class="inline-form" action="<?= e(url($base . '/Topup/delete.php')) ?>" method="post">
-                                            <?= csrf_field() ?>
-                                            <input type="hidden" name="Id_TOPUP" value="<?= $orderId ?>">
-                                            <button class="btn btn--danger" type="submit">Hapus</button>
-                                        </form>
+                                        <div class="order-actions">
+                                            <a class="btn btn--ghost btn--sm" href="<?= e(url($base . '/Struk/index.php?id=' . $orderId)) ?>">Struk</a>
+                                            <form class="inline-form" action="<?= e(url($base . '/Topup/delete.php')) ?>" method="post">
+                                                <?= csrf_field() ?>
+                                                <input type="hidden" name="Id_TOPUP" value="<?= $orderId ?>">
+                                                <button class="btn btn--danger" type="submit">Hapus</button>
+                                            </form>
+                                        </div>
                                     </td>
                                 </tr>
                             <?php endforeach; ?>

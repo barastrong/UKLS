@@ -58,6 +58,13 @@
     color: var(--ink-soft);
 }
 
+.order-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
 @media (max-width: 520px) {
     .order-stats {
         width: 100%;
