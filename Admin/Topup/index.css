@@ -7,7 +7,7 @@
 .order-user {
     display: block;
     color: var(--ink);
-    font-size: 0.86rem;
+    font-size: 0.875rem;
     font-weight: 600;
     line-height: 1.25;
 }

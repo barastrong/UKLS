@@ -1,72 +1,62 @@
 @import url('login.css');
 
 .auth-card--wide {
-    width: min(100%, 500px);
-}
-
-.auth-card--wide::before {
-    content: 'NEW PLAYER';
-    background: var(--coral);
-    box-shadow: 3px 3px 0 rgba(92, 236, 255, 0.5);
-    color: #1c050d;
+    width: min(100%, 460px);
 }
 
 .auth-card .form-grid {
     gap: 14px;
 }
 
-.auth-card .field input {
-    background: rgba(6, 9, 25, 0.82);
-}
-
 .auth-steps {
     counter-reset: auth-step;
     display: flex;
     align-items: center;
-    gap: 9px;
+    gap: 10px;
     flex-wrap: wrap;
     margin: 0;
-    padding: 18px 0 0;
+    padding: 20px 0 0;
     list-style: none;
-    border-top: 1px dashed rgba(151, 164, 255, 0.28);
-    color: var(--ink-soft);
-    font-size: 0.6rem;
-    font-weight: 700;
-    letter-spacing: 0.1em;
+    border-top: 1px solid rgba(17, 24, 39, 0.25);
+    color: var(--ink);
+    font-family: var(--mono);
+    font-size: 0.7rem;
+    font-weight: 600;
+    letter-spacing: 0.06em;
     text-transform: uppercase;
 }
 
 .auth-steps li {
     counter-increment: auth-step;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
 }
 
 .auth-steps li::before {
     content: '0' counter(auth-step);
     display: inline-grid;
     place-items: center;
-    min-width: 22px;
-    height: 22px;
+    min-width: 20px;
+    height: 20px;
     padding: 0 5px;
-    border-radius: 7px;
-    background: var(--lime);
-    color: #070a1c;
-    font-family: var(--display);
-    font-size: 0.52rem;
-    font-weight: 800;
+    border-radius: var(--radius-sm);
+    background: var(--ink);
+    color: var(--primary);
+    font-family: var(--mono);
+    font-size: 0.625rem;
+    font-weight: 600;
     letter-spacing: 0;
-}
-
-.auth-steps li:nth-child(2)::before {
-    background: var(--cyan);
-}
-
-.auth-steps li:nth-child(3)::before {
-    background: var(--coral);
-    color: #1c050d;
 }
 
 @media (max-width: 520px) {
     .auth-card .form-grid {
         grid-template-columns: 1fr;
+    }
+
+    .auth-steps {
+        gap: 8px;
+        padding-top: 14px;
+        font-size: 0.625rem;
     }
 }

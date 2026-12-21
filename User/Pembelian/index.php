@@ -66,6 +66,31 @@ app_nav('catalog');
                         <input type="email" id="email" name="email" maxlength="250" value="<?= e($user['email']) ?>" placeholder="nama@email.com">
                         <small>Kosongkan untuk memakai email akun: <?= e($user['email'] !== '' ? $user['email'] : '-') ?></small>
                     </div>
+                    <div class="field field--full">
+                        <span class="label" id="metode-label">Metode pembayaran</span>
+                        <div class="pay-grid" role="radiogroup" aria-labelledby="metode-label">
+                            <?php foreach (payment_methods() as $key => $label): ?>
+                                <label class="pay-option">
+                                    <input type="radio" name="metode" value="<?= e($key) ?>"<?= $key === 'qris' ? ' checked' : '' ?> required>
+                                    <span><?= e($label) ?></span>
+                                </label>
+                            <?php endforeach; ?>
+                        </div>
+                        <div class="pay-detail" aria-live="polite">
+                            <?php $instructions = payment_instructions(); ?>
+                            <?php foreach (payment_methods() as $key => $label): ?>
+                                <div class="pay-detail__panel" data-pay-panel="<?= e($key) ?>"<?= $key === 'qris' ? '' : ' hidden' ?>>
+                                    <strong>Cara bayar dengan <?= e($label) ?></strong>
+                                    <ol>
+                                        <?php foreach ($instructions[$key] ?? [] as $step): ?>
+                                            <li><?= e($step) ?></li>
+                                        <?php endforeach; ?>
+                                    </ol>
+                                </div>
+                            <?php endforeach; ?>
+                        </div>
+                        <small>Pilih salah satu metode untuk menyelesaikan pesanan.</small>
+                    </div>
                 </div>
                 <div class="form-actions">
                     <button class="btn" type="submit">Buat pesanan</button>
@@ -100,4 +125,22 @@ app_nav('catalog');
         </form>
     </div>
 </main>
+<script>
+(() => {
+    const form = document.querySelector('.checkout-grid');
+    if (!form) return;
+    const panels = form.querySelectorAll('[data-pay-panel]');
+    const sync = () => {
+        const selected = form.querySelector('input[name="metode"]:checked');
+        const value = selected ? selected.value : '';
+        panels.forEach((panel) => {
+            panel.hidden = panel.dataset.payPanel !== value;
+        });
+    };
+    form.addEventListener('change', (event) => {
+        if (event.target.name === 'metode') sync();
+    });
+    sync();
+})();
+</script>
 <?php app_foot(); ?>

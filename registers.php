@@ -26,8 +26,11 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
     if (!filter_var($email, FILTER_VALIDATE_EMAIL) || text_len($email) > 150) {
         $errors[] = 'Masukkan alamat email yang valid.';
     }
-    if (strlen($password) < 6) {
+    if (text_len($password) < 6) {
         $errors[] = 'Password minimal 6 karakter.';
+    }
+    if (strlen($password) > 72) {
+        $errors[] = 'Password maksimal 72 byte.';
     }
     if ($password !== $password2) {
         $errors[] = 'Konfirmasi password tidak cocok.';
@@ -100,11 +103,11 @@ doc_head('Daftar', 'auth-page', 'registers.css');
                     </div>
                     <div class="field">
                         <label for="pass">Password</label>
-                        <input type="password" id="pass" name="Password" minlength="6" autocomplete="new-password" required>
+                        <input type="password" id="pass" name="Password" minlength="6" maxlength="72" autocomplete="new-password" required>
                     </div>
                     <div class="field">
                         <label for="pass2">Ulangi password</label>
-                        <input type="password" id="pass2" name="Password2" minlength="6" autocomplete="new-password" required>
+                        <input type="password" id="pass2" name="Password2" minlength="6" maxlength="72" autocomplete="new-password" required>
                     </div>
                 </div>
                 <button class="btn btn--block" type="submit">Buat akun</button>

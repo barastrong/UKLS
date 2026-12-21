@@ -65,8 +65,8 @@ try {
         if (text_len($password) < 6) {
             throw new RuntimeException('Kata sandi baru minimal 6 karakter.');
         }
-        if (text_len($password) > 72) {
-            throw new RuntimeException('Kata sandi baru maksimal 72 karakter.');
+        if (strlen($password) > 72) {
+            throw new RuntimeException('Kata sandi baru maksimal 72 byte.');
         }
         $hash = password_hash($password, PASSWORD_DEFAULT);
         exec_sql(

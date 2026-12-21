@@ -21,23 +21,13 @@ if (!$user || $user['Password'] === null || !in_array($user['Level'], ['admin', 
 }
 
 $stored = (string) $user['Password'];
-$info = password_get_info($stored);
-$valid = false;
-$needsRehash = false;
 
-if (($info['algo'] ?? null) !== null && ($info['algo'] ?? 0) !== 0) {
-    $valid = password_verify($password, $stored);
-} elseif (hash_equals($stored, $password)) {
-    $valid = true;
-    $needsRehash = true;
-}
-
-if (!$valid) {
+if (!password_verify($password, $stored)) {
     flash('Email atau password salah.', 'error');
     redirect('index.php');
 }
 
-if ($needsRehash) {
+if (password_needs_rehash($stored, PASSWORD_DEFAULT)) {
     exec_sql('UPDATE pengguna SET Password = ? WHERE ID = ?', [password_hash($password, PASSWORD_DEFAULT), (int) $user['ID']]);
 }
 

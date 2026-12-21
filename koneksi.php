@@ -1,10 +1,25 @@
 <?php
 declare(strict_types=1);
 
-const DB_HOST = 'localhost';
-const DB_USER = 'root';
-const DB_PASS = '';
-const DB_NAME = 'ukl';
+$localConfig = __DIR__ . '/config.local.php';
+$config = is_file($localConfig) ? require $localConfig : [];
+if (!is_array($config)) {
+    $config = [];
+}
+$dbConfig = [
+    'host' => (string) ($config['host'] ?? (getenv('UKLS_DB_HOST') ?: 'localhost')),
+    'user' => (string) ($config['user'] ?? (getenv('UKLS_DB_USER') ?: '')),
+    'pass' => (string) ($config['pass'] ?? (getenv('UKLS_DB_PASS') ?: '')),
+    'name' => (string) ($config['name'] ?? (getenv('UKLS_DB_NAME') ?: 'ukl')),
+];
+if ($dbConfig['user'] === '') {
+    throw new RuntimeException('Konfigurasi database belum tersedia.');
+}
+define('DB_HOST', $dbConfig['host']);
+define('DB_USER', $dbConfig['user']);
+define('DB_PASS', $dbConfig['pass']);
+define('DB_NAME', $dbConfig['name']);
+unset($localConfig, $config, $dbConfig);
 
 function db(): mysqli
 {
@@ -122,7 +137,7 @@ function require_post_csrf(): void
     }
     $token = $_POST['csrf'] ?? '';
     if (!is_string($token) || !hash_equals(csrf(), $token)) {
-        http_response_code(419);
+        http_response_code(403);
         exit('Sesi formulir kedaluwarsa. Muat ulang halaman lalu coba lagi.');
     }
 }
@@ -409,13 +424,90 @@ function save_rating(int $picId, int $userId, int $rating): void
     );
 }
 
-function place_order(int $userId, int $picId, int $gameId, int $qty, string $email): int
+function payment_methods(): array
+{
+    return [
+        'qris' => 'QRIS',
+        'dana' => 'DANA',
+        'ovo' => 'OVO',
+        'gopay' => 'GoPay',
+        'shopeepay' => 'ShopeePay',
+        'va' => 'Virtual Account Bank',
+        'alfamart' => 'Alfamart / Indomaret',
+        'pulsa' => 'Pulsa / Telkomsel',
+    ];
+}
+
+function payment_method_label(?string $key): string
+{
+    $methods = payment_methods();
+    return $methods[$key ?? ''] ?? '-';
+}
+
+function payment_instructions(): array
+{
+    return [
+        'qris' => [
+            'Buat pesanan terlebih dahulu untuk mendapatkan nomor pesanan.',
+            'Scan kode QRIS yang dikirim admin menggunakan aplikasi e-wallet atau mobile banking.',
+            'Pastikan nominal yang dibayar sama dengan total pesanan.',
+            'Simpan bukti pembayaran sampai pesanan diproses.',
+        ],
+        'dana' => [
+            'Buat pesanan terlebih dahulu untuk mendapatkan nomor pesanan.',
+            'Kirim nominal sesuai total pesanan ke nomor DANA yang dikirim admin.',
+            'Cantumkan nomor pesanan pada berita transfer.',
+            'Simpan bukti transfer sampai pesanan diproses.',
+        ],
+        'ovo' => [
+            'Buat pesanan terlebih dahulu untuk mendapatkan nomor pesanan.',
+            'Kirim nominal sesuai total pesanan ke nomor OVO yang dikirim admin.',
+            'Cantumkan nomor pesanan pada berita transfer.',
+            'Simpan bukti transfer sampai pesanan diproses.',
+        ],
+        'gopay' => [
+            'Buat pesanan terlebih dahulu untuk mendapatkan nomor pesanan.',
+            'Kirim nominal sesuai total pesanan ke nomor GoPay yang dikirim admin.',
+            'Cantumkan nomor pesanan pada berita transfer.',
+            'Simpan bukti transfer sampai pesanan diproses.',
+        ],
+        'shopeepay' => [
+            'Buat pesanan terlebih dahulu untuk mendapatkan nomor pesanan.',
+            'Kirim nominal sesuai total pesanan ke nomor ShopeePay yang dikirim admin.',
+            'Cantumkan nomor pesanan pada berita transfer.',
+            'Simpan bukti transfer sampai pesanan diproses.',
+        ],
+        'va' => [
+            'Buat pesanan terlebih dahulu untuk mendapatkan nomor pesanan.',
+            'Gunakan nomor Virtual Account yang dikirim admin.',
+            'Bayar lewat mobile banking atau ATM dengan nominal sesuai total pesanan.',
+            'Simpan bukti pembayaran sampai pesanan diproses.',
+        ],
+        'alfamart' => [
+            'Buat pesanan terlebih dahulu untuk mendapatkan nomor pesanan.',
+            'Tunjukkan kode pembayaran yang dikirim admin ke kasir Alfamart atau Indomaret.',
+            'Bayar tunai sesuai total pesanan.',
+            'Simpan struk sampai pesanan diproses.',
+        ],
+        'pulsa' => [
+            'Buat pesanan terlebih dahulu untuk mendapatkan nomor pesanan.',
+            'Pastikan pulsa Telkomsel mencukupi total pesanan.',
+            'Konfirmasi pembayaran pulsa ke admin dengan menyebut nomor pesanan.',
+            'Simpan bukti transaksi sampai pesanan diproses.',
+        ],
+    ];
+}
+
+function place_order(int $userId, int $picId, int $gameId, int $qty, string $email, string $paymentMethod): int
 {
     if ($gameId < 1 || $gameId > 2147483647) {
         throw new RuntimeException('ID Game harus berupa angka antara 1 dan 2147483647.');
     }
     if ($qty < 1 || $qty > 99) {
         throw new RuntimeException('Jumlah pembelian harus antara 1 dan 99.');
+    }
+    if (!array_key_exists($paymentMethod, payment_methods())) {
+        throw new RuntimeException('Metode pembayaran tidak valid.');
     }
     $email = trim($email);
     if ($email !== '' && (!filter_var($email, FILTER_VALIDATE_EMAIL) || text_len($email) > 250)) {
@@ -430,7 +522,7 @@ function place_order(int $userId, int $picId, int $gameId, int $qty, string $ema
         throw new RuntimeException('Total pesanan melebihi batas harga.');
     }
     $orderId = exec_sql(
-        'INSERT INTO topup (ID_PIC, Nama, User_ID, Email, Quantity, Image_path, ID, Price) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+        'INSERT INTO topup (ID_PIC, Nama, User_ID, Email, Quantity, Image_path, ID, Price, payment_method) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
         [
             $picId,
             $product['Nama'],
@@ -440,6 +532,7 @@ function place_order(int $userId, int $picId, int $gameId, int $qty, string $ema
             (string) ($product['Image_path'] ?? ''),
             $userId,
             number_format($total, 2, '.', ''),
+            $paymentMethod,
         ]
     );
     if ($orderId <= 0) {

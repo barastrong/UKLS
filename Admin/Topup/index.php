@@ -54,6 +54,7 @@ app_nav('orders');
                                 <th>Akun</th>
                                 <th>ID Game</th>
                                 <th>Jumlah</th>
+                                <th>Metode</th>
                                 <th>Total</th>
                                 <th>Aksi</th>
                             </tr>
@@ -88,6 +89,7 @@ app_nav('orders');
                                     </td>
                                     <td class="cell-mono"><?= e($order['User_ID']) ?></td>
                                     <td><?= e($order['Quantity']) ?> item</td>
+                                    <td><?= e(payment_method_label($order['payment_method'] ?? null)) ?></td>
                                     <td class="cell-strong"><?= e(rupiah($order['Price'])) ?></td>
                                     <td>
                                         <form class="inline-form" action="<?= e(url('Admin/Topup/delete.php')) ?>" method="post">

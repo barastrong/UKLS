@@ -25,6 +25,7 @@ if (!$product) {
 $gameIdRaw = field('Id_Game');
 $qtyRaw = field('jumlah');
 $email = field('email');
+$paymentMethod = field('metode');
 if ($email === '') {
     $email = $user['email'];
 }
@@ -38,8 +39,13 @@ if (!ctype_digit($qtyRaw)) {
     redirect($base . '/Pembelian/index.php?id=' . $productId);
 }
 
+if (!array_key_exists($paymentMethod, payment_methods())) {
+    flash('Pilih metode pembayaran yang tersedia.', 'error');
+    redirect($base . '/Pembelian/index.php?id=' . $productId);
+}
+
 try {
-    $orderId = place_order((int) $user['id'], $productId, (int) $gameIdRaw, (int) $qtyRaw, $email);
+    $orderId = place_order((int) $user['id'], $productId, (int) $gameIdRaw, (int) $qtyRaw, $email, $paymentMethod);
     $_SESSION['last_order'] = $orderId;
     flash('Pesanan berhasil dibuat.');
     redirect($base . '/Pembelian/success.php');

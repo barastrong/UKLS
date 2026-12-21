@@ -6,83 +6,58 @@
 }
 
 .profile-card {
-    position: relative;
     overflow: hidden;
-    border: 1px solid rgba(151, 164, 255, 0.25);
-    border-radius: 28px;
-    background: #101634;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    background: #FFFFFF;
     box-shadow: var(--shadow);
 }
 
 .profile-card__top {
-    position: relative;
     display: flex;
     align-items: center;
-    gap: 15px;
-    padding: 26px 24px;
-    overflow: hidden;
+    gap: 14px;
+    padding: 22px;
     border-bottom: 1px solid var(--line);
-    background: #1b2554;
-}
-
-.admin-shell .profile-card__top {
-    background: #2e1d4d;
-}
-
-.profile-card__top::before {
-    content: '';
-    position: absolute;
-    inset: 0;
-    background-image:
-        linear-gradient(rgba(255, 255, 255, 0.075) 1px, transparent 1px),
-        linear-gradient(90deg, rgba(255, 255, 255, 0.075) 1px, transparent 1px);
-    background-size: 22px 22px;
-    -webkit-mask-image: linear-gradient(120deg, rgba(0, 0, 0, 0.75), transparent 72%);
-    mask-image: linear-gradient(120deg, rgba(0, 0, 0, 0.75), transparent 72%);
-    pointer-events: none;
-}
-
-.profile-card__top > * {
-    position: relative;
-    z-index: 1;
+    background: var(--bg);
 }
 
 .profile-avatar {
-    width: 66px;
-    height: 66px;
+    width: 64px;
+    height: 64px;
     display: grid;
     place-items: center;
     flex-shrink: 0;
-    border: 2px solid rgba(7, 10, 28, 0.85);
-    border-radius: 20px;
-    background: var(--lime);
-    box-shadow: 4px 4px 0 rgba(255, 99, 132, 0.55);
-    color: #060918;
+    border: 1px solid var(--ink);
+    border-radius: var(--radius);
+    background: var(--primary);
+    color: var(--ink);
     font-family: var(--display);
-    font-size: 1.35rem;
-    font-weight: 800;
+    font-size: 1.375rem;
+    font-weight: 700;
     line-height: 1;
 }
 
 .admin-shell .profile-avatar {
-    background: var(--coral);
-    box-shadow: 4px 4px 0 rgba(215, 255, 84, 0.5);
-    color: #1c050d;
+    border-color: var(--ink);
+    background: var(--ink);
+    color: var(--primary);
 }
 
 .profile-card__top h2 {
-    margin: 0 0 6px;
+    margin: 0 0 4px;
     color: var(--ink);
-    font-size: clamp(1.2rem, 1.9vw, 1.48rem);
-    line-height: 1.15;
+    font-size: clamp(1.2rem, 1.9vw, 1.45rem);
+    font-weight: 700;
+    line-height: 1.2;
     overflow-wrap: anywhere;
 }
 
 .profile-card__top p {
     margin: 0;
-    color: var(--ink-soft);
-    font-size: 0.78rem;
-    opacity: 0.86;
+    color: #4B5563;
+    font-size: 0.8125rem;
+    line-height: 1.5;
     overflow-wrap: anywhere;
 }
 
@@ -90,7 +65,7 @@
     display: grid;
     gap: 0;
     margin: 0;
-    padding: 8px 24px 0;
+    padding: 6px 22px 0;
 }
 
 .profile-meta div {
@@ -99,7 +74,7 @@
     justify-content: space-between;
     gap: 14px;
     padding: 12px 0;
-    border-bottom: 1px dashed var(--line);
+    border-bottom: 1px solid var(--line);
 }
 
 .profile-meta div:last-child {
@@ -108,9 +83,10 @@
 
 .profile-meta dt {
     color: var(--muted);
-    font-size: 0.62rem;
-    font-weight: 700;
-    letter-spacing: 0.12em;
+    font-family: var(--mono);
+    font-size: 0.6875rem;
+    font-weight: 600;
+    letter-spacing: 0.06em;
     text-transform: uppercase;
     white-space: nowrap;
 }
@@ -118,28 +94,20 @@
 .profile-meta dd {
     margin: 0;
     color: var(--ink);
-    font-size: 0.82rem;
-    font-weight: 600;
+    font-size: 0.875rem;
+    font-weight: 500;
     text-align: right;
     overflow-wrap: anywhere;
 }
 
-.profile-meta dd.cell-mono {
-    color: var(--cyan);
-}
-
-.admin-shell .profile-meta dd.cell-mono {
-    color: #ffb3c2;
-}
-
 .profile-note {
     margin: 0;
-    padding: 16px 24px 20px;
-    border-top: 1px dashed var(--line-strong);
-    background: rgba(7, 10, 28, 0.35);
+    padding: 14px 22px 18px;
+    border-top: 1px solid var(--line);
+    background: var(--bg);
     color: var(--muted);
-    font-size: 0.76rem;
-    line-height: 1.65;
+    font-size: 0.8125rem;
+    line-height: 1.6;
 }
 
 .profile-form .section-block .form-hint {
@@ -154,21 +122,20 @@
 
 @media (max-width: 520px) {
     .profile-card__top {
-        padding: 20px 18px;
+        padding: 18px 16px;
     }
 
     .profile-avatar {
-        width: 58px;
-        height: 58px;
-        border-radius: 17px;
-        font-size: 1.18rem;
+        width: 56px;
+        height: 56px;
+        font-size: 1.2rem;
     }
 
     .profile-meta {
-        padding: 6px 18px 0;
+        padding: 6px 16px 0;
     }
 
     .profile-note {
-        padding: 14px 18px 18px;
+        padding: 12px 16px 16px;
     }
 }

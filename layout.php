@@ -29,7 +29,7 @@ function doc_head(string $title, string $bodyClass = '', array|string $styles = 
     <link rel="icon" type="image/png" href="<?= e(url('logo.png')) ?>">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Unbounded:wght@500;600;700;800;900&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="<?= e(asset_url('base.css')) ?>">
     <?php foreach ($styles as $style): ?>
         <?php if ($style !== '' && $style !== null): ?>

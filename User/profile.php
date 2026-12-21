@@ -54,22 +54,15 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
         if ($wantsPassword) {
             $passwordRow = row('SELECT Password FROM pengguna WHERE ID = ? LIMIT 1', [(int) $user['id']]);
             $storedHash = (string) ($passwordRow['Password'] ?? '');
-            $currentOk = false;
-            if ($storedHash !== '') {
-                if (password_get_info($storedHash)['algoName'] !== 'unknown' && password_verify($currentPassword, $storedHash)) {
-                    $currentOk = true;
-                } elseif (hash_equals($storedHash, $currentPassword)) {
-                    $currentOk = true;
-                }
-            }
+            $currentOk = $storedHash !== '' && password_verify($currentPassword, $storedHash);
             if (!$currentOk) {
                 throw new RuntimeException('Kata sandi saat ini tidak sesuai.');
             }
             if (text_len($newPassword) < 6) {
                 throw new RuntimeException('Kata sandi baru minimal 6 karakter.');
             }
-            if (text_len($newPassword) > 72) {
-                throw new RuntimeException('Kata sandi baru maksimal 72 karakter.');
+            if (strlen($newPassword) > 72) {
+                throw new RuntimeException('Kata sandi baru maksimal 72 byte.');
             }
             if ($newPassword !== $confirmPassword) {
                 throw new RuntimeException('Konfirmasi kata sandi baru tidak cocok.');

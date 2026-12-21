@@ -66,6 +66,10 @@ app_nav('orders');
                             <dd><?= e($order['Quantity']) ?> item</dd>
                         </div>
                         <div>
+                            <dt>Metode pembayaran</dt>
+                            <dd><?= e(payment_method_label($order['payment_method'] ?? null)) ?></dd>
+                        </div>
+                        <div>
                             <dt>Tanggal</dt>
                             <dd><?= e(tgl($order['Tanggal_Pembelian'] ?? null)) ?></dd>
                         </div>
