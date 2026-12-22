@@ -1,12 +1,12 @@
 <?php
 declare(strict_types=1);
 
-require_once __DIR__ . '/layout.php';
+require_once __DIR__ . '/app/layout.php';
 boot();
 
 $user = current_user();
 if ($user) {
-    redirect($user['level'] === 'admin' ? 'Admin/dashboard.php' : 'User/nextpage.php');
+    redirect($user['level'] === 'admin' ? 'admin/dashboard.php' : 'user/catalog.php');
 }
 
 $siteName = site_setting('site_name', 'UKLS');
@@ -16,7 +16,7 @@ $featured = rows(
      ORDER BY ID_PIC ASC
      LIMIT 3'
 );
-doc_head('Top up game tanpa ribet', 'landing-page', ['landing.css', 'User/nexts.css']);
+doc_head('Top up game tanpa ribet', 'landing-page', ['assets/css/landing.css', 'assets/css/user/catalog.css']);
 app_nav('home');
 ?>
 <main class="site-main landing-main">
@@ -27,8 +27,8 @@ app_nav('home');
                 <h1 id="landing-title">Top up game favorit, langsung dari halaman ini.</h1>
                 <p>Pilih game, isi ID, lalu bayar. Di <?= e($siteName) ?> kamu bisa mulai top up tanpa membuat akun lebih dulu.</p>
                 <div class="landing-actions">
-                    <a class="btn" href="<?= e(url('User/nextpage.php')) ?>">Top up sekarang</a>
-                    <a class="btn btn--ghost" href="<?= e(url('login.php')) ?>">Masuk ke akun</a>
+                    <a class="btn" href="<?= e(url('user/catalog.php')) ?>">Top up sekarang</a>
+                    <a class="btn btn--ghost" href="<?= e(url('auth/login.php')) ?>">Masuk ke akun</a>
                 </div>
                 <ul class="landing-points" aria-label="Keunggulan singkat">
                     <li>Tanpa register</li>
@@ -44,7 +44,7 @@ app_nav('home');
                     <li><span>02</span><div><strong>Isi data pesanan</strong><p>Masukkan ID game, jumlah, dan email.</p></div></li>
                     <li><span>03</span><div><strong>Bayar</strong><p>Ikuti panduan pembayaran di halaman pesanan.</p></div></li>
                 </ol>
-                <a class="btn landing-ticket__cta" href="<?= e(url('User/nextpage.php')) ?>">Buka katalog</a>
+                <a class="btn landing-ticket__cta" href="<?= e(url('user/catalog.php')) ?>">Buka katalog</a>
             </aside>
         </div>
     </section>
@@ -56,15 +56,15 @@ app_nav('home');
                     <p class="eyebrow">Katalog pilihan</p>
                     <h2 id="landing-games-title">Game yang bisa kamu top up.</h2>
                 </div>
-                <a class="btn btn--ghost btn--sm" href="<?= e(url('User/nextpage.php')) ?>">Lihat semua game</a>
+                <a class="btn btn--ghost btn--sm" href="<?= e(url('user/catalog.php')) ?>">Lihat semua game</a>
             </div>
             <div class="game-grid">
                 <?php foreach ($featured as $product): ?>
                     <?php
                     $id = (int) $product['ID_PIC'];
                     $image = image_url($product['Image_path'] ?? '');
-                    $detailUrl = url('User/Penjelasan/flapybird.php?id=' . $id);
-                    $buyUrl = url('User/Pembelian/index.php?id=' . $id);
+                    $detailUrl = url('user/game.php?id=' . $id);
+                    $buyUrl = url('user/checkout/index.php?id=' . $id);
                     ?>
                     <article class="game-card">
                         <a class="game-card__media" href="<?= e($detailUrl) ?>" aria-label="Detail <?= e($product['Nama']) ?>">
@@ -129,9 +129,9 @@ app_nav('home');
                 <p>Kamu tidak wajib register untuk membuat pesanan. Setelah checkout, simpan nomor pesanan dan email untuk membuka struk kapan saja. Punya akun tetap berguna untuk menyimpan riwayat top up.</p>
             </div>
             <div class="landing-guest__actions">
-                <a class="btn" href="<?= e(url('User/nextpage.php')) ?>">Mulai top up</a>
-                <a class="btn btn--ghost" href="<?= e(url('User/Pembelian/cek.php')) ?>">Cek pesanan</a>
-                <a class="btn btn--ghost" href="<?= e(url('registers.php')) ?>">Daftar akun</a>
+                <a class="btn" href="<?= e(url('user/catalog.php')) ?>">Mulai top up</a>
+                <a class="btn btn--ghost" href="<?= e(url('user/checkout/lookup.php')) ?>">Cek pesanan</a>
+                <a class="btn btn--ghost" href="<?= e(url('auth/register.php')) ?>">Daftar akun</a>
             </div>
         </div>
     </section>

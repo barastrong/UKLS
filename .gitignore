@@ -6,6 +6,10 @@ database/
 .env
 *.env
 config.local.php
+config/config.local.php
+
+# Runtime uploads
+assets/uploads/
 
 # OS junk
 Thumbs.db

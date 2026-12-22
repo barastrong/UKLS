@@ -1,0 +1,1327 @@
+<?php
+declare(strict_types=1);
+
+$localConfig = dirname(__DIR__) . '/config/config.local.php';
+$config = is_file($localConfig) ? require $localConfig : [];
+if (!is_array($config)) {
+    $config = [];
+}
+$dbConfig = [
+    'host' => (string) ($config['host'] ?? (getenv('UKLS_DB_HOST') ?: 'localhost')),
+    'user' => (string) ($config['user'] ?? (getenv('UKLS_DB_USER') ?: '')),
+    'pass' => (string) ($config['pass'] ?? (getenv('UKLS_DB_PASS') ?: '')),
+    'name' => (string) ($config['name'] ?? (getenv('UKLS_DB_NAME') ?: 'ukl')),
+];
+if ($dbConfig['user'] === '') {
+    throw new RuntimeException('Konfigurasi database belum tersedia.');
+}
+define('DB_HOST', $dbConfig['host']);
+define('DB_USER', $dbConfig['user']);
+define('DB_PASS', $dbConfig['pass']);
+define('DB_NAME', $dbConfig['name']);
+unset($localConfig, $config, $dbConfig);
+
+function db(): mysqli
+{
+    static $connection = null;
+    if (!$connection instanceof mysqli) {
+        mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
+        $connection = new mysqli(DB_HOST, DB_USER, DB_PASS, DB_NAME);
+        $connection->set_charset('utf8mb4');
+    }
+    return $connection;
+}
+
+function boot(): void
+{
+    if (session_status() === PHP_SESSION_ACTIVE) {
+        return;
+    }
+    $secure = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
+        || (($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https');
+    session_set_cookie_params([
+        'lifetime' => 0,
+        'path' => '/',
+        'secure' => $secure,
+        'httponly' => true,
+        'samesite' => 'Lax',
+    ]);
+    session_start();
+}
+
+function e(mixed $value): string
+{
+    return htmlspecialchars((string) $value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+}
+
+function text_len(string $value): int
+{
+    return function_exists('mb_strlen') ? mb_strlen($value, 'UTF-8') : strlen($value);
+}
+
+function base_url(): string
+{
+    static $base = null;
+    if ($base !== null) {
+        return $base;
+    }
+    $root = str_replace('\\', '/', dirname(__DIR__));
+    $script = str_replace('\\', '/', (string) (realpath($_SERVER['SCRIPT_FILENAME'] ?? '') ?: ($_SERVER['SCRIPT_FILENAME'] ?? '')));
+    $scriptName = str_replace('\\', '/', $_SERVER['SCRIPT_NAME'] ?? '/');
+    $base = '';
+    if ($script !== '' && stripos($script, $root . '/') === 0) {
+        $relative = substr($script, strlen($root));
+        $depth = substr_count(trim($relative, '/'), '/');
+        $dir = str_replace('\\', '/', dirname($scriptName));
+        for ($i = 0; $i < $depth; $i++) {
+            $dir = str_replace('\\', '/', dirname($dir));
+        }
+        $dir = rtrim($dir, '/');
+        if ($dir !== '' && $dir !== '.') {
+            $base = '/' . ltrim($dir, '/');
+        }
+    }
+    return $base;
+}
+
+function url(string $path = ''): string
+{
+    $path = ltrim($path, '/');
+    if ($path === '') {
+        return base_url() !== '' ? base_url() : '/';
+    }
+    $parts = explode('?', $path, 2);
+    $encoded = implode('/', array_map(
+        static fn (string $segment): string => rawurlencode($segment),
+        explode('/', $parts[0])
+    ));
+    $result = base_url() . '/' . $encoded;
+    if (isset($parts[1])) {
+        $result .= '?' . $parts[1];
+    }
+    return $result;
+}
+
+function redirect(string $path): never
+{
+    $location = preg_match('~^https?://~i', $path) ? $path : url($path);
+    header('Location: ' . $location);
+    exit;
+}
+
+function field(string $key, string $default = '', ?array $source = null): string
+{
+    $source = $source ?? $_POST;
+    $value = $source[$key] ?? $default;
+    return is_string($value) ? trim($value) : $default;
+}
+
+function csrf(): string
+{
+    if (empty($_SESSION['csrf']) || !is_string($_SESSION['csrf'])) {
+        $_SESSION['csrf'] = bin2hex(random_bytes(16));
+    }
+    return $_SESSION['csrf'];
+}
+
+function csrf_field(): string
+{
+    return '<input type="hidden" name="csrf" value="' . e(csrf()) . '">';
+}
+
+function require_post_csrf(): void
+{
+    if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'POST') {
+        http_response_code(405);
+        exit('Metode tidak diizinkan.');
+    }
+    $token = $_POST['csrf'] ?? '';
+    if (!is_string($token) || !hash_equals(csrf(), $token)) {
+        http_response_code(403);
+        exit('Sesi formulir kedaluwarsa. Muat ulang halaman lalu coba lagi.');
+    }
+}
+
+function flash(string $message, string $type = 'ok'): void
+{
+    if (session_status() !== PHP_SESSION_ACTIVE) {
+        boot();
+    }
+    $_SESSION['flash'][] = ['msg' => $message, 'type' => $type];
+}
+
+function flash_html(): string
+{
+    $items = $_SESSION['flash'] ?? [];
+    unset($_SESSION['flash']);
+    if (!is_array($items) || $items === []) {
+        return '';
+    }
+    $html = '<div class="flash-stack" aria-live="polite">';
+    foreach ($items as $item) {
+        $type = in_array($item['type'] ?? '', ['ok', 'error', 'info'], true) ? $item['type'] : 'info';
+        $role = $type === 'error' ? 'alert' : 'status';
+        $html .= '<div class="flash flash--' . $type . '" role="' . $role . '">' . e($item['msg'] ?? '') . '</div>';
+    }
+    return $html . '</div>';
+}
+
+function current_user(): ?array
+{
+    static $loaded = false;
+    static $user = null;
+    if ($loaded) {
+        return $user;
+    }
+    $loaded = true;
+    $id = $_SESSION['user']['id'] ?? null;
+    if (!is_int($id) && !(is_string($id) && ctype_digit($id))) {
+        return null;
+    }
+    $row = row(
+        'SELECT ID, Username, Email, Level, Tanggal_Register FROM pengguna WHERE ID = ? LIMIT 1',
+        [(int) $id]
+    );
+    if (!$row) {
+        unset($_SESSION['user']);
+        return null;
+    }
+    $user = [
+        'id' => (int) $row['ID'],
+        'username' => (string) $row['Username'],
+        'email' => $row['Email'] !== null ? (string) $row['Email'] : '',
+        'level' => (string) $row['Level'],
+        'joined' => (string) ($row['Tanggal_Register'] ?? ''),
+    ];
+    return $user;
+}
+
+function require_login(?string $level = null): array
+{
+    $user = current_user();
+    if (!$user) {
+        flash('Silakan masuk terlebih dahulu.', 'error');
+        redirect('auth/login.php');
+    }
+    if ($level !== null && $user['level'] !== $level) {
+        flash('Anda tidak memiliki akses ke halaman tersebut.', 'error');
+        redirect($user['level'] === 'admin' ? 'admin/dashboard.php' : 'user/catalog.php');
+    }
+    return $user;
+}
+
+function rupiah(float|int|string $amount): string
+{
+    return 'Rp ' . number_format((float) $amount, 0, ',', '.');
+}
+
+function tgl(?string $datetime): string
+{
+    if (!$datetime) {
+        return '-';
+    }
+    $timestamp = strtotime($datetime);
+    if ($timestamp === false) {
+        return '-';
+    }
+    $months = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+    return date('j', $timestamp) . ' ' . $months[(int) date('n', $timestamp) - 1] . ' ' . date('Y, H:i', $timestamp);
+}
+
+function initial(string $name): string
+{
+    $name = trim($name);
+    if ($name === '') {
+        return '?';
+    }
+    $char = function_exists('mb_substr') ? mb_substr($name, 0, 1, 'UTF-8') : substr($name, 0, 1);
+    return strtoupper($char);
+}
+
+function image_url(?string $path): string
+{
+    if ($path === null || trim($path) === '') {
+        return '';
+    }
+    $name = basename(str_replace('\\', '/', $path));
+    if ($name === '' || $name === '.' || $name === '..') {
+        return '';
+    }
+    return url('assets/uploads/products/' . rawurlencode($name));
+}
+
+function upload_image(array $file): string
+{
+    if (!isset($file['error']) || is_array($file['error'])) {
+        throw new RuntimeException('Berkas gambar tidak valid.');
+    }
+    $code = (int) $file['error'];
+    if ($code === UPLOAD_ERR_NO_FILE) {
+        return '';
+    }
+    if ($code === UPLOAD_ERR_INI_SIZE || $code === UPLOAD_ERR_FORM_SIZE) {
+        throw new RuntimeException('Ukuran gambar melebihi 2 MB.');
+    }
+    if ($code !== UPLOAD_ERR_OK) {
+        throw new RuntimeException('Gambar gagal diunggah. Coba lagi.');
+    }
+    $size = (int) ($file['size'] ?? 0);
+    if ($size <= 0 || $size > 2 * 1024 * 1024) {
+        throw new RuntimeException('Ukuran gambar harus antara 1 byte dan 2 MB.');
+    }
+    $original = (string) ($file['name'] ?? '');
+    $ext = strtolower(pathinfo($original, PATHINFO_EXTENSION));
+    if (!in_array($ext, ['jpg', 'jpeg', 'png', 'webp'], true)) {
+        throw new RuntimeException('Format gambar harus JPG, JPEG, PNG, atau WebP.');
+    }
+    $tmp = (string) ($file['tmp_name'] ?? '');
+    if ($tmp === '' || !is_uploaded_file($tmp)) {
+        throw new RuntimeException('Berkas gambar tidak valid.');
+    }
+    $info = @getimagesize($tmp);
+    if ($info === false || !in_array($info[2] ?? 0, [IMAGETYPE_JPEG, IMAGETYPE_PNG, IMAGETYPE_WEBP], true)) {
+        throw new RuntimeException('Berkas yang diunggah bukan gambar JPG, PNG, atau WebP yang valid.');
+    }
+    if (!function_exists('imagewebp')) {
+        throw new RuntimeException('Konversi WebP tidak tersedia di server.');
+    }
+    $image = match ($info[2]) {
+        IMAGETYPE_JPEG => @imagecreatefromjpeg($tmp),
+        IMAGETYPE_PNG => @imagecreatefrompng($tmp),
+        IMAGETYPE_WEBP => @imagecreatefromwebp($tmp),
+        default => false,
+    };
+    if (!$image) {
+        throw new RuntimeException('Gambar gagal dibaca untuk dikonversi.');
+    }
+    if (!imageistruecolor($image)) {
+        imagepalettetotruecolor($image);
+    }
+    if ($info[2] === IMAGETYPE_PNG || $info[2] === IMAGETYPE_WEBP) {
+        imagealphablending($image, false);
+        imagesavealpha($image, true);
+    }
+    $dir = dirname(__DIR__) . '/assets/uploads/products';
+    if (!is_dir($dir) && !mkdir($dir, 0775, true)) {
+        imagedestroy($image);
+        throw new RuntimeException('Folder upload tidak tersedia.');
+    }
+    $filename = bin2hex(random_bytes(8)) . '.webp';
+    $target = $dir . '/' . $filename;
+    $saved = @imagewebp($image, $target, 82);
+    imagedestroy($image);
+    if (!$saved || !is_file($target)) {
+        @unlink($target);
+        throw new RuntimeException('Gambar gagal dikonversi ke WebP.');
+    }
+    return 'uploads/' . $filename;
+}
+
+function delete_upload(?string $path): void
+{
+    if ($path === null || trim($path) === '') {
+        return;
+    }
+    $base = realpath(dirname(__DIR__) . '/assets/uploads/products');
+    $name = basename(str_replace('\\', '/', $path));
+    $full = $base !== false && $name !== '' && $name !== '.' && $name !== '..'
+        ? realpath($base . DIRECTORY_SEPARATOR . $name)
+        : false;
+    if ($base !== false && $full !== false && strcasecmp(dirname($full), $base) === 0 && is_file($full)) {
+        @unlink($full);
+    }
+}
+
+function stmt(string $sql, array $params = []): mysqli_stmt
+{
+    $statement = db()->prepare($sql);
+    if ($params === []) {
+        $statement->execute();
+    } else {
+        $statement->execute($params);
+    }
+    return $statement;
+}
+
+function rows(string $sql, array $params = []): array
+{
+    $statement = stmt($sql, $params);
+    $result = $statement->get_result();
+    $data = $result->fetch_all(MYSQLI_ASSOC);
+    $statement->close();
+    return $data;
+}
+
+function row(string $sql, array $params = []): ?array
+{
+    $statement = stmt($sql, $params);
+    $result = $statement->get_result();
+    $data = $result->fetch_assoc();
+    $statement->close();
+    return $data ?: null;
+}
+
+function exec_sql(string $sql, array $params = []): int
+{
+    $statement = stmt($sql, $params);
+    $insertId = (int) $statement->insert_id;
+    $affected = (int) $statement->affected_rows;
+    $statement->close();
+    return $insertId > 0 ? $insertId : $affected;
+}
+
+function run_in_transaction(callable $callback): mixed
+{
+    $db = db();
+    $probe = 'ukls_probe_' . bin2hex(random_bytes(6));
+    $nested = false;
+    try {
+        $db->query('SAVEPOINT ' . $probe);
+        $db->query('RELEASE SAVEPOINT ' . $probe);
+        $nested = true;
+    } catch (mysqli_sql_exception) {
+    }
+    if ($nested) {
+        return $callback();
+    }
+    $db->begin_transaction();
+    try {
+        $result = $callback();
+        $db->commit();
+        return $result;
+    } catch (Throwable $exception) {
+        try {
+            $db->rollback();
+        } catch (Throwable) {
+        }
+        throw $exception;
+    }
+}
+
+function price_input(mixed $raw): float
+{
+    $value = is_string($raw) || is_numeric($raw) ? trim((string) $raw) : '';
+    if ($value === '' || !is_numeric($value)) {
+        throw new RuntimeException('Harga harus berupa angka.');
+    }
+    $price = (float) $value;
+    if ($price <= 0) {
+        throw new RuntimeException('Harga harus lebih dari 0.');
+    }
+    if ($price > 99999999.99) {
+        throw new RuntimeException('Harga maksimal Rp 99.999.999,99.');
+    }
+    return round($price, 2);
+}
+
+function product_input(array $source): array
+{
+    $product = [
+        'nama' => field('nama', '', $source),
+        'penjelasan' => field('penjelasan', '', $source),
+        'penjelasan0' => field('penjelasan0', '', $source),
+        'display' => field('display', '', $source),
+        'penjelasan2' => field('penjelasan2', '', $source),
+        'display2' => field('display2', '', $source),
+        'penjelasan3' => field('penjelasan3', '', $source),
+        'display3' => field('display3', '', $source),
+        'penjelasan4' => field('penjelasan4', '', $source),
+    ];
+    $required = [
+        'nama' => ['Nama game', 255],
+        'penjelasan' => ['Deskripsi singkat', 550],
+        'penjelasan0' => ['Paragraf pembuka', 550],
+    ];
+    foreach ($required as $key => [$label, $limit]) {
+        if ($product[$key] === '') {
+            throw new RuntimeException($label . ' wajib diisi.');
+        }
+        if (text_len($product[$key]) > $limit) {
+            throw new RuntimeException($label . ' maksimal ' . $limit . ' karakter.');
+        }
+    }
+    $optional = [
+        'display' => ['Label bagian 1', 150],
+        'display2' => ['Label bagian 2', 150],
+        'display3' => ['Label bagian 3', 150],
+        'penjelasan2' => ['Isi bagian 1', 550],
+        'penjelasan3' => ['Isi bagian 2', 550],
+        'penjelasan4' => ['Isi bagian 3', 550],
+    ];
+    foreach ($optional as $key => [$label, $limit]) {
+        if (text_len($product[$key]) > $limit) {
+            throw new RuntimeException($label . ' maksimal ' . $limit . ' karakter.');
+        }
+    }
+    $product['price'] = price_input($source['price'] ?? '');
+    return $product;
+}
+
+function rating_stats(int $picId, ?int $userId = null): array
+{
+    $summary = row('SELECT COUNT(*) AS total, AVG(rating) AS avg_rating FROM ratings WHERE ID_PIC = ?', [$picId]);
+    $count = (int) ($summary['total'] ?? 0);
+    $average = $count > 0 ? (float) $summary['avg_rating'] : null;
+    $mine = null;
+    if ($userId !== null) {
+        $mineRow = row('SELECT rating FROM ratings WHERE ID_PIC = ? AND ID = ? LIMIT 1', [$picId, $userId]);
+        if ($mineRow) {
+            $mine = (int) $mineRow['rating'];
+        }
+    }
+    return ['avg' => $average, 'count' => $count, 'mine' => $mine];
+}
+
+function save_rating(int $picId, int $userId, int $rating): void
+{
+    if ($rating < 1 || $rating > 5) {
+        throw new RuntimeException('Penilaian harus antara 1 dan 5.');
+    }
+    exec_sql(
+        'INSERT INTO ratings (ID_PIC, ID, rating) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE rating = VALUES(rating)',
+        [$picId, $userId, $rating]
+    );
+}
+
+function order_statuses(): array
+{
+    return [
+        'pending' => 'Menunggu pembayaran',
+        'menunggu_verifikasi' => 'Menunggu verifikasi',
+        'diproses' => 'Diproses',
+        'selesai' => 'Selesai',
+        'gagal' => 'Gagal diproses',
+        'dibatalkan' => 'Dibatalkan',
+        'kedaluwarsa' => 'Kedaluwarsa',
+    ];
+}
+
+function order_status_key(?string $status): string
+{
+    $key = $status ?? '';
+    return array_key_exists($key, order_statuses()) ? $key : 'pending';
+}
+
+function order_status_label(?string $status): string
+{
+    $statuses = order_statuses();
+    return $statuses[order_status_key($status)];
+}
+
+function order_transition_targets(string $actorType, string $fromStatus): array
+{
+    $transitions = match ($actorType) {
+        'customer', 'guest' => [
+            'pending' => ['menunggu_verifikasi'],
+        ],
+        'admin' => [
+            'pending' => ['diproses', 'dibatalkan'],
+            'menunggu_verifikasi' => ['diproses', 'pending'],
+            'diproses' => ['selesai', 'gagal'],
+        ],
+        'system' => [
+            'pending' => ['kedaluwarsa'],
+        ],
+        default => [],
+    };
+    return $transitions[$fromStatus] ?? [];
+}
+
+function order_admin_actions(string $fromStatus): array
+{
+    return match ($fromStatus) {
+        'pending' => [
+            'diproses' => 'Pembayaran diterima',
+            'dibatalkan' => 'Batalkan',
+        ],
+        'menunggu_verifikasi' => [
+            'diproses' => 'Setujui bukti',
+            'pending' => 'Tolak bukti',
+        ],
+        'diproses' => [
+            'selesai' => 'Selesaikan',
+            'gagal' => 'Gagal diproses',
+        ],
+        default => [],
+    };
+}
+
+function order_invoice_code(): string
+{
+    return 'INV-' . date('Ymd') . '-' . strtoupper(bin2hex(random_bytes(4)));
+}
+
+function order_is_expired(array $order): bool
+{
+    return array_key_exists('is_expired', $order)
+        ? (int) $order['is_expired'] === 1
+        : (!empty($order['expires_at']) && strtotime((string) $order['expires_at']) <= time());
+}
+
+function order_apply_transition(int $orderId, string $fromStatus, string $toStatus, string $actorType, ?int $changedBy, ?string $note, array $metadata = []): bool
+{
+    $changedBy = in_array($actorType, ['system', 'guest'], true) ? null : ($changedBy !== null && $changedBy > 0 ? $changedBy : null);
+    $sets = ['status = ?', 'payment_note = ?'];
+    $params = [$toStatus, $note];
+    $allowed = [
+        'payment_proof_path' => 'payment_proof_path = ?',
+        'payment_proof_mime' => 'payment_proof_mime = ?',
+        'payment_proof_at' => 'payment_proof_at = NOW()',
+    ];
+    foreach ($allowed as $key => $assignment) {
+        if (!array_key_exists($key, $metadata)) {
+            continue;
+        }
+        $sets[] = $assignment;
+        if ($key !== 'payment_proof_at') {
+            $params[] = $metadata[$key];
+        }
+    }
+    if ($toStatus === 'diproses') {
+        $sets[] = 'verified_at = NOW()';
+    } elseif ($toStatus === 'selesai') {
+        $sets[] = 'completed_at = NOW()';
+    }
+    $params[] = $orderId;
+    $params[] = $fromStatus;
+    $updated = exec_sql(
+        'UPDATE topup SET ' . implode(', ', $sets) . ' WHERE ID_TOPUP = ? AND status = ?',
+        $params
+    );
+    if ($updated !== 1) {
+        return false;
+    }
+    exec_sql(
+        'INSERT INTO topup_status_history (ID_TOPUP, from_status, to_status, actor_type, changed_by, note, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, NOW())',
+        [$orderId, $fromStatus, $toStatus, $actorType, $changedBy, $note]
+    );
+    return true;
+}
+
+function expire_locked_order(array $order): bool
+{
+    return order_apply_transition((int) $order['ID_TOPUP'], 'pending', 'kedaluwarsa', 'system', null, null);
+}
+
+function expire_stale_orders(): int
+{
+    return run_in_transaction(static function (): int {
+        $stale = rows(
+            "SELECT ID_TOPUP FROM topup
+             WHERE status = 'pending' AND expires_at IS NOT NULL AND expires_at <= NOW()
+             FOR UPDATE"
+        );
+        $count = 0;
+        foreach ($stale as $order) {
+            if (order_apply_transition((int) $order['ID_TOPUP'], 'pending', 'kedaluwarsa', 'system', null, null)) {
+                $count++;
+            }
+        }
+        return $count;
+    });
+}
+
+function order_transition_note(string $fromStatus, string $toStatus, ?string $note): array
+{
+    $note = $note === null ? '' : trim($note);
+    $required = ($fromStatus === 'menunggu_verifikasi' && $toStatus === 'pending')
+        || ($fromStatus === 'diproses' && $toStatus === 'gagal');
+    if ($required && $note === '') {
+        return [null, 'note_required'];
+    }
+    if (text_len($note) > 255) {
+        return [null, 'note_too_long'];
+    }
+    return [$note === '' ? null : $note, null];
+}
+
+function transition_order_status(int $orderId, string $toStatus, string $actorType, ?int $changedBy = null, ?string $note = null): array
+{
+    if (!in_array($actorType, ['system', 'customer', 'guest', 'admin'], true)) {
+        return ['ok' => false, 'reason' => 'invalid_actor'];
+    }
+    return run_in_transaction(static function () use ($orderId, $toStatus, $actorType, $changedBy, $note): array {
+        $order = row(
+            'SELECT *, (expires_at IS NOT NULL AND expires_at <= NOW()) AS is_expired
+             FROM topup WHERE ID_TOPUP = ? LIMIT 1 FOR UPDATE',
+            [$orderId]
+        );
+        if (!$order) {
+            return ['ok' => false, 'reason' => 'not_found'];
+        }
+        $fromStatus = order_status_key($order['status'] ?? null);
+        if ($fromStatus === 'pending' && order_is_expired($order)) {
+            expire_locked_order($order);
+            if ($actorType === 'system' && $toStatus === 'kedaluwarsa') {
+                return ['ok' => true, 'reason' => null, 'status' => 'kedaluwarsa'];
+            }
+            return ['ok' => false, 'reason' => 'expired', 'status' => 'kedaluwarsa'];
+        }
+        if (!in_array($toStatus, order_transition_targets($actorType, $fromStatus), true)) {
+            return ['ok' => false, 'reason' => 'invalid_transition'];
+        }
+        [$cleanNote, $noteError] = order_transition_note($fromStatus, $toStatus, $note);
+        if ($noteError !== null) {
+            return ['ok' => false, 'reason' => $noteError];
+        }
+        if (!order_apply_transition($orderId, $fromStatus, $toStatus, $actorType, $changedBy, $cleanNote)) {
+            return ['ok' => false, 'reason' => 'invalid_transition'];
+        }
+        return ['ok' => true, 'reason' => null, 'status' => $toStatus];
+    });
+}
+
+function payment_proof_dir(): string
+{
+    return dirname(__DIR__) . '/storage/payment-proofs';
+}
+
+function payment_proof_path(?string $filename): ?string
+{
+    if ($filename === null || preg_match('/\A[a-f0-9]{32}\.(?:jpg|png|webp)\z/D', $filename) !== 1) {
+        return null;
+    }
+    $dir = realpath(payment_proof_dir());
+    if ($dir === false) {
+        return null;
+    }
+    $path = $dir . DIRECTORY_SEPARATOR . $filename;
+    if (is_link($path) || !is_file($path)) {
+        return null;
+    }
+    $real = realpath($path);
+    if ($real === false || strcasecmp(dirname($real), $dir) !== 0) {
+        return null;
+    }
+    return $real;
+}
+
+function payment_proof_url(?array $order): string
+{
+    $orderId = (int) ($order['ID_TOPUP'] ?? 0);
+    if ($orderId < 1 || payment_proof_path(isset($order['payment_proof_path']) ? (string) $order['payment_proof_path'] : null) === null) {
+        return '';
+    }
+    return url('user/checkout/proof.php?id=' . $orderId);
+}
+
+function save_payment_proof(array $file): string
+{
+    $error = (int) ($file['error'] ?? UPLOAD_ERR_NO_FILE);
+    if ($error !== UPLOAD_ERR_OK) {
+        throw new RuntimeException($error === UPLOAD_ERR_INI_SIZE || $error === UPLOAD_ERR_FORM_SIZE
+            ? 'Ukuran bukti pembayaran terlalu besar.'
+            : 'Pilih file bukti pembayaran.');
+    }
+    $tmp = $file['tmp_name'] ?? null;
+    if (!is_string($tmp) || $tmp === '' || !is_uploaded_file($tmp)) {
+        throw new RuntimeException('File bukti pembayaran tidak valid.');
+    }
+    $size = filesize($tmp);
+    if ($size === false || $size < 1 || $size > 5 * 1024 * 1024) {
+        throw new RuntimeException('Ukuran bukti pembayaran maksimal 5 MB.');
+    }
+    $mime = (new finfo(FILEINFO_MIME_TYPE))->file($tmp);
+    $extensions = ['image/jpeg' => 'jpg', 'image/png' => 'png', 'image/webp' => 'webp'];
+    if (!is_string($mime) || !isset($extensions[$mime])) {
+        throw new RuntimeException('Format bukti harus JPG, PNG, atau WebP.');
+    }
+    $image = getimagesize($tmp);
+    if ($image === false || ($image['mime'] ?? '') !== $mime) {
+        throw new RuntimeException('File bukti bukan gambar yang valid.');
+    }
+    $dir = payment_proof_dir();
+    if (!is_dir($dir) && !mkdir($dir, 0775, true) && !is_dir($dir)) {
+        throw new RuntimeException('Penyimpanan bukti pembayaran belum siap.');
+    }
+    do {
+        $filename = bin2hex(random_bytes(16)) . '.' . $extensions[$mime];
+        $target = $dir . DIRECTORY_SEPARATOR . $filename;
+    } while (file_exists($target) || is_link($target));
+    if (!move_uploaded_file($tmp, $target)) {
+        throw new RuntimeException('Bukti pembayaran gagal disimpan.');
+    }
+    @chmod($target, 0640);
+    return $filename;
+}
+
+function delete_payment_proof(?string $filename): void
+{
+    $path = payment_proof_path($filename);
+    if ($path !== null) {
+        @unlink($path);
+    }
+}
+
+function attach_payment_proof(int $orderId, string $filename, string $actorType, ?int $changedBy = null): array
+{
+    if (!in_array($actorType, ['customer', 'guest'], true)) {
+        return ['ok' => false, 'reason' => 'forbidden'];
+    }
+    $path = payment_proof_path($filename);
+    if ($path === null) {
+        return ['ok' => false, 'reason' => 'invalid_file'];
+    }
+    $mime = (new finfo(FILEINFO_MIME_TYPE))->file($path);
+    if (!in_array($mime, ['image/jpeg', 'image/png', 'image/webp'], true)) {
+        return ['ok' => false, 'reason' => 'invalid_file'];
+    }
+    $result = run_in_transaction(static function () use ($orderId, $filename, $mime, $actorType, $changedBy): array {
+        $order = row(
+            'SELECT *, (expires_at IS NOT NULL AND expires_at <= NOW()) AS is_expired
+             FROM topup WHERE ID_TOPUP = ? LIMIT 1 FOR UPDATE',
+            [$orderId]
+        );
+        if (!$order) {
+            return ['ok' => false, 'reason' => 'not_found'];
+        }
+        $ownsOrder = $actorType === 'customer'
+            ? ($order['ID'] !== null && $changedBy !== null && (int) $order['ID'] === (int) $changedBy)
+            : $order['ID'] === null;
+        if (!$ownsOrder) {
+            return ['ok' => false, 'reason' => 'forbidden'];
+        }
+        $fromStatus = order_status_key($order['status'] ?? null);
+        if ($fromStatus === 'pending' && order_is_expired($order)) {
+            expire_locked_order($order);
+            return ['ok' => false, 'reason' => 'expired'];
+        }
+        if (!in_array('menunggu_verifikasi', order_transition_targets($actorType, $fromStatus), true)) {
+            return ['ok' => false, 'reason' => 'invalid_status'];
+        }
+        $updated = order_apply_transition($orderId, $fromStatus, 'menunggu_verifikasi', $actorType, $changedBy, null, [
+            'payment_proof_path' => $filename,
+            'payment_proof_mime' => $mime,
+            'payment_proof_at' => true,
+        ]);
+        if (!$updated) {
+            return ['ok' => false, 'reason' => 'invalid_status'];
+        }
+        return ['ok' => true, 'old_path' => isset($order['payment_proof_path']) ? (string) $order['payment_proof_path'] : null];
+    });
+    if ($result['ok'] ?? false) {
+        if (!empty($result['old_path']) && $result['old_path'] !== $filename) {
+            delete_payment_proof($result['old_path']);
+        }
+    }
+    return $result;
+}
+
+function find_order_for_viewer(int $orderId, ?array $user = null, ?array $session = null, bool $allowGuestWithUser = false): ?array
+{
+    if ($orderId < 1 || $orderId > 2147483647) {
+        return null;
+    }
+    $session ??= $_SESSION ?? [];
+    $isAdmin = $user !== null && ($user['level'] ?? '') === 'admin';
+    if ($isAdmin) {
+        return row(
+            'SELECT t.*, p.Username FROM topup t LEFT JOIN pengguna p ON p.ID = t.ID WHERE t.ID_TOPUP = ? LIMIT 1',
+            [$orderId]
+        );
+    }
+    if ($user !== null) {
+        $order = row(
+            'SELECT t.*, p.Username FROM topup t LEFT JOIN pengguna p ON p.ID = t.ID
+             WHERE t.ID_TOPUP = ? AND t.ID = ? LIMIT 1',
+            [$orderId, (int) ($user['id'] ?? 0)]
+        );
+        if ($order || !$allowGuestWithUser) {
+            return $order;
+        }
+    }
+    if (!empty($session['last_order_guest']) && (int) ($session['last_order'] ?? 0) === $orderId) {
+        return row(
+            'SELECT t.*, p.Username FROM topup t LEFT JOIN pengguna p ON p.ID = t.ID
+             WHERE t.ID_TOPUP = ? AND t.ID IS NULL LIMIT 1',
+            [$orderId]
+        );
+    }
+    return null;
+}
+
+function delete_order_with_proof(int $orderId, array $user): bool
+{
+    $isAdmin = ($user['level'] ?? '') === 'admin';
+    $path = run_in_transaction(static function () use ($orderId, $user, $isAdmin): ?string {
+        $order = row(
+            'SELECT ID, payment_proof_path FROM topup WHERE ID_TOPUP = ? LIMIT 1 FOR UPDATE',
+            [$orderId]
+        );
+        if (!$order || (!$isAdmin && (int) $order['ID'] !== (int) ($user['id'] ?? 0))) {
+            return null;
+        }
+        exec_sql('DELETE FROM topup WHERE ID_TOPUP = ?', [$orderId]);
+        return isset($order['payment_proof_path']) ? (string) $order['payment_proof_path'] : '';
+    });
+    if ($path === null) {
+        return false;
+    }
+    delete_payment_proof($path);
+    return true;
+}
+
+function payment_method_base(): array
+{
+    return [
+        'qris' => 'QRIS',
+        'dana' => 'DANA',
+        'ovo' => 'OVO',
+        'gopay' => 'GoPay',
+        'shopeepay' => 'ShopeePay',
+        'va' => 'Virtual Account Bank',
+        'alfamart' => 'Alfamart / Indomaret',
+        'pulsa' => 'Pulsa / Telkomsel',
+    ];
+}
+
+function payment_default_instructions(): array
+{
+    return [
+        'qris' => [
+            'Scan kode QRIS di atas menggunakan aplikasi e-wallet atau mobile banking.',
+            'Pastikan nominal yang dibayar sama dengan total pesanan.',
+            'Simpan bukti pembayaran sampai pesanan diproses.',
+        ],
+        'dana' => [
+            'Buat pesanan terlebih dahulu untuk mendapatkan nomor pesanan.',
+            'Kirim nominal sesuai total pesanan ke nomor DANA yang dikirim admin.',
+            'Cantumkan nomor pesanan pada berita transfer.',
+            'Simpan bukti transfer sampai pesanan diproses.',
+        ],
+        'ovo' => [
+            'Buat pesanan terlebih dahulu untuk mendapatkan nomor pesanan.',
+            'Kirim nominal sesuai total pesanan ke nomor OVO yang dikirim admin.',
+            'Cantumkan nomor pesanan pada berita transfer.',
+            'Simpan bukti transfer sampai pesanan diproses.',
+        ],
+        'gopay' => [
+            'Buat pesanan terlebih dahulu untuk mendapatkan nomor pesanan.',
+            'Kirim nominal sesuai total pesanan ke nomor GoPay yang dikirim admin.',
+            'Cantumkan nomor pesanan pada berita transfer.',
+            'Simpan bukti transfer sampai pesanan diproses.',
+        ],
+        'shopeepay' => [
+            'Buat pesanan terlebih dahulu untuk mendapatkan nomor pesanan.',
+            'Kirim nominal sesuai total pesanan ke nomor ShopeePay yang dikirim admin.',
+            'Cantumkan nomor pesanan pada berita transfer.',
+            'Simpan bukti transfer sampai pesanan diproses.',
+        ],
+        'va' => [
+            'Buat pesanan terlebih dahulu untuk mendapatkan nomor pesanan.',
+            'Gunakan nomor Virtual Account yang dikirim admin.',
+            'Bayar lewat mobile banking atau ATM dengan nominal sesuai total pesanan.',
+            'Simpan bukti pembayaran sampai pesanan diproses.',
+        ],
+        'alfamart' => [
+            'Buat pesanan terlebih dahulu untuk mendapatkan nomor pesanan.',
+            'Tunjukkan kode pembayaran yang dikirim admin ke kasir Alfamart atau Indomaret.',
+            'Bayar tunai sesuai total pesanan.',
+            'Simpan struk sampai pesanan diproses.',
+        ],
+        'pulsa' => [
+            'Buat pesanan terlebih dahulu untuk mendapatkan nomor pesanan.',
+            'Pastikan pulsa Telkomsel mencukupi total pesanan.',
+            'Konfirmasi pembayaran pulsa ke admin dengan menyebut nomor pesanan.',
+            'Simpan bukti transaksi sampai pesanan diproses.',
+        ],
+    ];
+}
+
+function site_settings_fields(): array
+{
+    return [
+        'site_name' => ['label' => 'Nama situs', 'max' => 60, 'required' => true, 'type' => 'text', 'hint' => 'Dipakai di judul halaman, navigasi, dan footer.'],
+        'site_tagline' => ['label' => 'Tagline', 'max' => 80, 'required' => true, 'type' => 'text', 'hint' => 'Teks kecil di bawah nama situs.'],
+        'site_description' => ['label' => 'Deskripsi meta', 'max' => 200, 'required' => true, 'type' => 'textarea', 'hint' => 'Dipakai mesin pencari untuk menjelaskan situs.'],
+        'footer_text' => ['label' => 'Teks footer', 'max' => 160, 'required' => true, 'type' => 'text', 'hint' => 'Kalimat singkat di samping logo footer.'],
+        'contact_email' => ['label' => 'Email kontak', 'max' => 150, 'required' => false, 'type' => 'email', 'hint' => 'Opsional. Tampil di footer jika diisi.'],
+        'contact_whatsapp' => ['label' => 'WhatsApp', 'max' => 40, 'required' => false, 'type' => 'text', 'hint' => 'Opsional. Nomor atau tautan WhatsApp untuk footer.'],
+        'catalog_eyebrow' => ['label' => 'Eyebrow katalog', 'max' => 60, 'required' => true, 'type' => 'text', 'hint' => 'Label kecil di atas judul halaman katalog.'],
+        'catalog_heading' => ['label' => 'Judul katalog', 'max' => 120, 'required' => true, 'type' => 'text', 'hint' => 'Judul utama halaman katalog.'],
+        'catalog_intro' => ['label' => 'Intro katalog', 'max' => 300, 'required' => true, 'type' => 'textarea', 'hint' => 'Paragraf pembuka di bawah judul katalog.'],
+        'checkout_note' => ['label' => 'Catatan checkout', 'max' => 250, 'required' => true, 'type' => 'textarea', 'hint' => 'Catatan di ringkasan produk pada halaman checkout.'],
+    ];
+}
+
+function site_settings_defaults(): array
+{
+    static $defaults = null;
+    if ($defaults !== null) {
+        return $defaults;
+    }
+    $defaults = [
+        'site_name' => 'UKLS',
+        'site_tagline' => 'Game top up',
+        'site_description' => 'UKLS — katalog, top up, dan pesanan game dalam satu tempat.',
+        'footer_text' => 'Katalog, top up, pesanan. Selesai.',
+        'contact_email' => '',
+        'contact_whatsapp' => '',
+        'catalog_eyebrow' => 'Katalog game',
+        'catalog_heading' => 'Pilih game, lalu top up.',
+        'catalog_intro' => 'Daftar game yang tersedia di UKLS. Buka detail untuk membaca deskripsi, atau langsung isi pesanan.',
+        'checkout_note' => 'Total akhir = harga × jumlah. Pesanan akan tercatat di daftar pesanan akunmu.',
+    ];
+    $instructions = payment_default_instructions();
+    foreach (payment_method_base() as $key => $label) {
+        $defaults['payment_' . $key . '_label'] = $label;
+        $defaults['payment_' . $key . '_active'] = '1';
+        $defaults['payment_' . $key . '_destination'] = '';
+        $defaults['payment_' . $key . '_steps'] = implode("\n", $instructions[$key] ?? []);
+    }
+    $defaults['payment_qris_image'] = '';
+    return $defaults;
+}
+
+function site_settings(bool $refresh = false): array
+{
+    static $settings = null;
+    if ($settings !== null && !$refresh) {
+        return $settings;
+    }
+    $settings = site_settings_defaults();
+    try {
+        foreach (rows('SELECT setting_key, setting_value FROM site_settings') as $item) {
+            $key = (string) ($item['setting_key'] ?? '');
+            if (array_key_exists($key, $settings)) {
+                $settings[$key] = (string) ($item['setting_value'] ?? '');
+            }
+        }
+    } catch (mysqli_sql_exception) {
+        // Tabel site_settings belum ada: anggap semua pengaturan masih default.
+    }
+    return $settings;
+}
+
+function site_setting(string $key, ?string $default = null): string
+{
+    $settings = site_settings();
+    if (array_key_exists($key, $settings)) {
+        return $settings[$key];
+    }
+    return $default ?? '';
+}
+
+function whatsapp_url(string $value): string
+{
+    $value = trim($value);
+    if ($value === '') {
+        return '';
+    }
+    if (preg_match('#^https?://#i', $value) === 1) {
+        return $value;
+    }
+    $digits = preg_replace('/\D+/', '', $value);
+    if (!is_string($digits) || $digits === '') {
+        return '';
+    }
+    if (str_starts_with($digits, '0')) {
+        $digits = '62' . substr($digits, 1);
+    }
+    return 'https://wa.me/' . $digits;
+}
+
+function validated_site_settings(array $source): array
+{
+    $values = [];
+    foreach (site_settings_fields() as $key => $meta) {
+        $value = field($key, '', $source);
+        if ($meta['required'] && $value === '') {
+            throw new RuntimeException($meta['label'] . ' wajib diisi.');
+        }
+        if (text_len($value) > $meta['max']) {
+            throw new RuntimeException($meta['label'] . ' maksimal ' . $meta['max'] . ' karakter.');
+        }
+        if ($meta['type'] === 'email' && $value !== '' && !filter_var($value, FILTER_VALIDATE_EMAIL)) {
+            throw new RuntimeException('Format email kontak tidak valid.');
+        }
+        $values[$key] = $value;
+    }
+
+    $instructions = payment_default_instructions();
+    $activeCount = 0;
+    foreach (payment_method_base() as $key => $defaultLabel) {
+        $prefix = 'payment_' . $key . '_';
+        $label = field($prefix . 'label', '', $source);
+        if ($label === '') {
+            $label = $defaultLabel;
+        }
+        if (text_len($label) > 40) {
+            throw new RuntimeException('Nama metode ' . $defaultLabel . ' maksimal 40 karakter.');
+        }
+        $destination = field($prefix . 'destination', '', $source);
+        if (text_len($destination) > 200) {
+            throw new RuntimeException('Tujuan pembayaran ' . $defaultLabel . ' maksimal 200 karakter.');
+        }
+        $stepsRaw = $source[$prefix . 'steps'] ?? '';
+        $stepsRaw = is_string($stepsRaw) ? trim(str_replace(["\r\n", "\r"], "\n", $stepsRaw)) : '';
+        if ($stepsRaw === '') {
+            $stepsRaw = implode("\n", $instructions[$key] ?? []);
+        }
+        if (text_len($stepsRaw) > 1200) {
+            throw new RuntimeException('Langkah pembayaran ' . $defaultLabel . ' maksimal 1200 karakter.');
+        }
+        $lines = [];
+        foreach (explode("\n", $stepsRaw) as $line) {
+            $line = trim($line);
+            if ($line !== '') {
+                $lines[] = $line;
+            }
+        }
+        if ($lines === [] || count($lines) > 8) {
+            throw new RuntimeException('Langkah pembayaran ' . $defaultLabel . ' harus 1 sampai 8 baris.');
+        }
+        $active = (($source[$prefix . 'active'] ?? '') === '1') ? '1' : '0';
+        if ($active === '1') {
+            $activeCount++;
+        }
+        $values[$prefix . 'label'] = $label;
+        $values[$prefix . 'active'] = $active;
+        $values[$prefix . 'destination'] = $destination;
+        $values[$prefix . 'steps'] = implode("\n", $lines);
+    }
+    if ($activeCount === 0) {
+        throw new RuntimeException('Pilih minimal satu metode pembayaran aktif.');
+    }
+    return $values;
+}
+
+function save_site_settings(array $values): void
+{
+    db()->begin_transaction();
+    try {
+        foreach ($values as $key => $value) {
+            $statement = stmt(
+                'INSERT INTO site_settings (setting_key, setting_value) VALUES (?, ?)
+                 ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)',
+                [(string) $key, (string) $value]
+            );
+            $statement->close();
+        }
+        db()->commit();
+    } catch (Throwable $exception) {
+        db()->rollback();
+        throw $exception;
+    }
+    site_settings(true);
+}
+
+function payment_methods(): array
+{
+    $base = payment_method_base();
+    $active = [];
+    foreach ($base as $key => $defaultLabel) {
+        $label = site_setting('payment_' . $key . '_label', $defaultLabel);
+        $label = $label !== '' ? $label : $defaultLabel;
+        if (site_setting('payment_' . $key . '_active', '1') === '1') {
+            $active[$key] = $label;
+        }
+    }
+    if ($active === []) {
+        foreach ($base as $key => $defaultLabel) {
+            $label = site_setting('payment_' . $key . '_label', $defaultLabel);
+            $active[$key] = $label !== '' ? $label : $defaultLabel;
+        }
+    }
+    return $active;
+}
+
+function payment_method_label(?string $key): string
+{
+    $base = payment_method_base();
+    if ($key === null || !isset($base[$key])) {
+        return '-';
+    }
+    $label = site_setting('payment_' . $key . '_label', $base[$key]);
+    return $label !== '' ? $label : $base[$key];
+}
+
+function payment_steps_for(string $key): array
+{
+    if (!array_key_exists($key, payment_method_base())) {
+        return [];
+    }
+    $defaults = payment_default_instructions();
+    $raw = str_replace(["\r\n", "\r"], "\n", site_setting('payment_' . $key . '_steps', ''));
+    $steps = [];
+    foreach (explode("\n", $raw) as $line) {
+        $line = trim($line);
+        if ($line !== '') {
+            $steps[] = $line;
+        }
+    }
+    return $steps !== [] ? $steps : ($defaults[$key] ?? []);
+}
+
+function payment_instructions(): array
+{
+    $result = [];
+    foreach (array_keys(payment_methods()) as $key) {
+        $result[$key] = payment_steps_for($key);
+    }
+    return $result;
+}
+
+function payment_destinations(): array
+{
+    $result = [];
+    foreach (payment_methods() as $key => $label) {
+        $result[$key] = trim(site_setting('payment_' . $key . '_destination', ''));
+    }
+    return $result;
+}
+
+function payment_qris_image_url(): string
+{
+    return image_url(site_setting('payment_qris_image', ''));
+}
+
+function place_order(?int $userId, int $picId, int $gameId, int $qty, string $email, string $paymentMethod): int
+{
+    if ($gameId < 1 || $gameId > 2147483647) {
+        throw new RuntimeException('ID Game harus berupa angka antara 1 dan 2147483647.');
+    }
+    if ($qty < 1 || $qty > 99) {
+        throw new RuntimeException('Jumlah pembelian harus antara 1 dan 99.');
+    }
+    if (!array_key_exists($paymentMethod, payment_methods())) {
+        throw new RuntimeException('Metode pembayaran tidak valid.');
+    }
+    $email = trim($email);
+    if ($userId === null && $email === '') {
+        throw new RuntimeException('Email wajib diisi untuk pesanan tanpa akun.');
+    }
+    if ($email !== '' && (!filter_var($email, FILTER_VALIDATE_EMAIL) || text_len($email) > 250)) {
+        throw new RuntimeException('Format email tidak valid.');
+    }
+    return run_in_transaction(static function () use ($userId, $picId, $gameId, $qty, $email, $paymentMethod): int {
+        $product = row('SELECT ID_PIC, Nama, Image_path, Price FROM images WHERE ID_PIC = ? LIMIT 1', [$picId]);
+        if (!$product) {
+            throw new RuntimeException('Produk tidak ditemukan.');
+        }
+        $total = round((float) $product['Price'] * $qty, 2);
+        if ($total > 99999999.99) {
+            throw new RuntimeException('Total pesanan melebihi batas harga.');
+        }
+        $orderId = 0;
+        for ($attempt = 1; $attempt <= 3; $attempt++) {
+            try {
+                $orderId = exec_sql(
+                    'INSERT INTO topup (ID_PIC, Nama, User_ID, Email, Quantity, Image_path, ID, Price, payment_method, invoice_code, expires_at)
+                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, DATE_ADD(NOW(), INTERVAL 24 HOUR))',
+                    [
+                        $picId,
+                        $product['Nama'],
+                        $gameId,
+                        $email,
+                        (string) $qty,
+                        (string) ($product['Image_path'] ?? ''),
+                        $userId,
+                        number_format($total, 2, '.', ''),
+                        $paymentMethod,
+                        order_invoice_code(),
+                    ]
+                );
+                break;
+            } catch (mysqli_sql_exception $exception) {
+                if ((int) $exception->getCode() === 1062 && str_contains($exception->getMessage(), 'uq_topup_invoice') && $attempt < 3) {
+                    continue;
+                }
+                throw $exception;
+            }
+        }
+        if ($orderId <= 0) {
+            throw new RuntimeException('Pesanan gagal disimpan.');
+        }
+        $actorType = $userId === null ? 'guest' : 'customer';
+        exec_sql(
+            'INSERT INTO topup_status_history (ID_TOPUP, from_status, to_status, actor_type, changed_by, note, created_at)
+             VALUES (?, NULL, ?, ?, ?, NULL, NOW())',
+            [$orderId, 'pending', $actorType, $userId]
+        );
+        return $orderId;
+    });
+}
+
+function consume_order_lookup_attempt(string $ip, ?int $orderId, string $email): bool
+{
+    $ip = trim($ip);
+    if (filter_var($ip, FILTER_VALIDATE_IP) === false) {
+        $ip = 'unknown';
+    }
+    $email = strtolower(trim($email));
+    $buckets = [['ip:' . $ip, 15]];
+    if ($orderId !== null && $orderId >= 1 && $orderId <= 2147483647) {
+        $buckets[] = ['order:' . $orderId, 8];
+    }
+    if ($email !== '' && text_len($email) <= 250) {
+        $buckets[] = ['email:' . $email, 8];
+    }
+
+    $db = db();
+    $db->begin_transaction();
+    try {
+        $allowed = true;
+        foreach ($buckets as [$bucket, $limit]) {
+            $bucketKey = hash('sha256', $bucket);
+            $insert = stmt(
+                'INSERT IGNORE INTO order_lookup_attempts (bucket_key, attempts, window_started_at) VALUES (?, 1, NOW())',
+                [$bucketKey]
+            );
+            $inserted = (int) $insert->affected_rows === 1;
+            $insert->close();
+            if ($inserted) {
+                $attempts = 1;
+            } else {
+                $state = row(
+                    'SELECT attempts, (window_started_at <= DATE_SUB(NOW(), INTERVAL 900 SECOND)) AS expired
+                     FROM order_lookup_attempts
+                     WHERE bucket_key = ?
+                     FOR UPDATE',
+                    [$bucketKey]
+                );
+                if ($state !== null && (int) $state['expired'] === 1) {
+                    exec_sql(
+                        'UPDATE order_lookup_attempts SET attempts = 1, window_started_at = NOW() WHERE bucket_key = ?',
+                        [$bucketKey]
+                    );
+                    $attempts = 1;
+                } else {
+                    exec_sql(
+                        'UPDATE order_lookup_attempts SET attempts = attempts + 1 WHERE bucket_key = ?',
+                        [$bucketKey]
+                    );
+                    $attempts = (int) ($state['attempts'] ?? 0) + 1;
+                }
+            }
+            if ($attempts > $limit) {
+                $allowed = false;
+            }
+        }
+        $db->commit();
+    } catch (Throwable $exception) {
+        $db->rollback();
+        throw $exception;
+    }
+
+    if (random_int(1, 100) === 1) {
+        try {
+            exec_sql('DELETE FROM order_lookup_attempts WHERE window_started_at < DATE_SUB(NOW(), INTERVAL 1 DAY) LIMIT 1000');
+        } catch (mysqli_sql_exception) {
+        }
+    }
+    return $allowed;
+}
+
+function find_guest_order_for_lookup(int $orderId, string $email): ?array
+{
+    $email = strtolower(trim($email));
+    if ($orderId < 1 || $orderId > 2147483647 || $email === '' || text_len($email) > 250 || filter_var($email, FILTER_VALIDATE_EMAIL) === false) {
+        return null;
+    }
+    return row(
+        'SELECT * FROM topup WHERE ID_TOPUP = ? AND ID IS NULL AND LOWER(Email) = ? LIMIT 1',
+        [$orderId, $email]
+    );
+}

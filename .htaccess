@@ -1,3 +1,7 @@
 <FilesMatch "(?i)(?:^config\.local\.php$|\.sql$)">
     Require all denied
 </FilesMatch>
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+    RewriteRule ^(?:app|config|tests|database|storage)(?:/|$) - [F,L]
+</IfModule>
