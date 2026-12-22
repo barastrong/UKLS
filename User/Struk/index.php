@@ -81,7 +81,7 @@ app_nav('orders');
         <article class="paper-receipt" aria-labelledby="receipt-title">
             <header class="paper-head">
                 <div class="paper-brand">
-                    <img src="<?= e(url('logo.png')) ?>" alt="" width="64" height="43">
+                    <img src="<?= e(url('logo.svg')) ?>" alt="" width="48" height="48">
                     <div>
                         <strong><?= e($siteName) ?></strong>
                         <span><?= e($siteTagline) ?></span>

@@ -27,7 +27,7 @@ function doc_head(string $title, string $bodyClass = '', array|string $styles = 
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title><?= e($fullTitle) ?></title>
     <meta name="description" content="<?= e(site_setting('site_description', 'UKLS — katalog, top up, dan pesanan game dalam satu tempat.')) ?>">
-    <link rel="icon" type="image/png" href="<?= e(url('logo.png')) ?>">
+    <link rel="icon" type="image/svg+xml" href="<?= e(url('logo.svg')) ?>">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
@@ -77,7 +77,7 @@ function app_nav(?string $active = null): void
     <header class="site-head">
         <div class="site-head__inner">
             <a class="brand" href="<?= e(url($home)) ?>" aria-label="<?= e($siteName) ?>, kembali ke beranda">
-                <span class="brand__mark"><img src="<?= e(url('logo.png')) ?>" alt="" width="64" height="43"></span>
+                <span class="brand__mark"><img src="<?= e(url('logo.svg')) ?>" alt="" width="32" height="32"></span>
                 <span class="brand__text">
                     <strong class="brand__name"><?= e($siteName) ?></strong>
                     <span class="brand__sub"><?= e($siteTagline) ?></span>
@@ -125,7 +125,7 @@ function app_foot(bool $withFooter = true): void
         <footer class="site-foot">
             <div class="wrap site-foot__inner">
                 <div class="site-foot__brand">
-                    <span class="brand__mark"><img src="<?= e(url('logo.png')) ?>" alt="" width="64" height="43"></span>
+                    <span class="brand__mark"><img src="<?= e(url('logo.svg')) ?>" alt="" width="32" height="32"></span>
                     <div>
                         <strong><?= e($siteName) ?></strong>
                         <span><?= e($footerText) ?></span>

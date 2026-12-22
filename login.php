@@ -16,7 +16,7 @@ doc_head('Masuk', 'auth-page', 'login.css');
 <main class="auth-shell">
     <section class="auth-brand" aria-label="Tentang <?= e($siteName) ?>">
         <a class="brand brand--light" href="<?= e(url('index.php')) ?>" aria-label="<?= e($siteName) ?>">
-            <span class="brand__mark"><img src="<?= e(url('logo.png')) ?>" alt="" width="64" height="43"></span>
+            <span class="brand__mark"><img src="<?= e(url('logo.svg')) ?>" alt="" width="32" height="32"></span>
             <span class="brand__text">
                 <strong class="brand__name"><?= e($siteName) ?></strong>
                 <span class="brand__sub"><?= e($siteTagline) ?></span>

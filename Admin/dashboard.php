@@ -17,7 +17,7 @@ $stats = row(
     ['pending']
 ) ?? [];
 $recentOrders = rows(
-    'SELECT t.ID_TOPUP, t.Nama, t.Price, t.Tanggal_Pembelian, t.status, p.Username
+    'SELECT t.ID_TOPUP, t.ID, t.Nama, t.Price, t.Tanggal_Pembelian, t.status, p.Username
      FROM topup t
      LEFT JOIN pengguna p ON p.ID = t.ID
      ORDER BY t.Tanggal_Pembelian DESC, t.ID_TOPUP DESC

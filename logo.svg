@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <title>UKLS</title>
+  <rect width="64" height="64" rx="14" fill="#000000"/>
+  <path d="M17 15H27V38C27 43 29.2 46 32 46C34.8 46 37 43 37 38V15H47V38C47 49 40.8 56 32 56C23.2 56 17 49 17 38V15Z" fill="#FECE14"/>
+  <rect x="48" y="9" width="6" height="6" rx="1" fill="#FECE14"/>
+</svg>
