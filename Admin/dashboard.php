@@ -6,6 +6,7 @@ boot();
 $admin = require_login('admin');
 $style = 'Admin/dashboard.css';
 
+expire_stale_orders();
 $stats = row(
     'SELECT
         (SELECT COUNT(*) FROM images) AS products,

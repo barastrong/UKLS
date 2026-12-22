@@ -15,19 +15,13 @@ if ($orderId < 1) {
     flash('Pesanan tidak ditemukan.', 'error');
     redirect($base . '/Topup/index.php');
 }
-
-$deleted = exec_sql(
-    'DELETE FROM topup WHERE ID_TOPUP = ? AND ID = ?',
-    [$orderId, (int) $user['id']]
-);
-
-if ($deleted > 0) {
+$deleted = delete_order_with_proof($orderId, $user);
+if ($deleted) {
     if ((int) ($_SESSION['last_order'] ?? 0) === $orderId) {
-        unset($_SESSION['last_order']);
+        unset($_SESSION['last_order'], $_SESSION['last_order_guest']);
     }
     flash('Pesanan berhasil dihapus.');
 } else {
     flash('Pesanan tidak ditemukan.', 'error');
 }
-
 redirect($base . '/Topup/index.php');

@@ -17,36 +17,8 @@ if ($orderId < 1) {
     redirect($fallbackPath);
 }
 
-$order = null;
-if ($user !== null && $user['level'] === 'admin') {
-    $order = row(
-        'SELECT t.*, p.Username
-         FROM topup t
-         LEFT JOIN pengguna p ON p.ID = t.ID
-         WHERE t.ID_TOPUP = ?
-         LIMIT 1',
-        [$orderId]
-    );
-} elseif ($user !== null) {
-    $order = row(
-        'SELECT t.*, p.Username
-         FROM topup t
-         LEFT JOIN pengguna p ON p.ID = t.ID
-         WHERE t.ID_TOPUP = ? AND t.ID = ?
-         LIMIT 1',
-        [$orderId, (int) $user['id']]
-    );
-} elseif (!empty($_SESSION['last_order_guest']) && (int) ($_SESSION['last_order'] ?? 0) === $orderId) {
-    $order = row(
-        'SELECT t.*, p.Username
-         FROM topup t
-         LEFT JOIN pengguna p ON p.ID = t.ID
-         WHERE t.ID_TOPUP = ? AND t.ID IS NULL
-         LIMIT 1',
-        [$orderId]
-    );
-}
-
+expire_stale_orders();
+$order = find_order_for_viewer($orderId, $user, $_SESSION, false);
 if (!$order) {
     flash('Struk tidak ditemukan.', 'error');
     redirect($fallbackPath);
@@ -96,8 +68,16 @@ app_nav('orders');
 
             <dl class="paper-meta">
                 <div>
+                    <dt>Invoice</dt>
+                    <dd class="cell-mono"><?= e($order['invoice_code'] ?? '-') ?></dd>
+                </div>
+                <div>
                     <dt>Tanggal</dt>
                     <dd><?= e(tgl($order['Tanggal_Pembelian'] ?? null)) ?></dd>
+                </div>
+                <div>
+                    <dt>Batas pembayaran</dt>
+                    <dd><?= e(!empty($order['expires_at']) ? tgl($order['expires_at']) : '-') ?></dd>
                 </div>
                 <div>
                     <dt>Pelanggan</dt>
@@ -156,6 +136,7 @@ app_nav('orders');
                 <small>Simpan struk ini sebagai bukti pesanan. Status dapat berubah setelah diproses admin.</small>
             </footer>
         </article>
+        <?php render_order_proof_panel($order, $user, $user !== null && $user['level'] === 'admin'); ?>
     </div>
 </main>
 <script>

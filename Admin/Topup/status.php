@@ -3,27 +3,28 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/../../layout.php';
 boot();
-require_login('admin');
+$user = require_login('admin');
 require_post_csrf();
 
 $idRaw = field('Id_TOPUP');
 $orderId = ctype_digit($idRaw) ? (int) $idRaw : 0;
 $status = field('status');
+$note = field('note');
 $statuses = order_statuses();
 
 if ($orderId < 1) {
     flash('Pesanan tidak ditemukan.', 'error');
     redirect('Admin/Topup/index.php');
 }
+expire_stale_orders();
 if (!array_key_exists($status, $statuses)) {
     flash('Status pesanan tidak valid.', 'error');
     redirect('Admin/Topup/index.php');
 }
-if (!row('SELECT ID_TOPUP FROM topup WHERE ID_TOPUP = ? LIMIT 1', [$orderId])) {
-    flash('Pesanan tidak ditemukan.', 'error');
-    redirect('Admin/Topup/index.php');
+$result = transition_order_status($orderId, $status, 'admin', (int) $user['id'], $note);
+if ($result['ok'] ?? false) {
+    flash('Status pesanan #' . $orderId . ' disimpan: ' . $statuses[$status] . '.');
+} else {
+    flash(order_transition_error_message((string) ($result['reason'] ?? '')), 'error');
 }
-
-exec_sql('UPDATE topup SET status = ? WHERE ID_TOPUP = ?', [$status, $orderId]);
-flash('Status pesanan #' . $orderId . ' disimpan: ' . $statuses[$status] . '.');
 redirect('Admin/Topup/index.php');

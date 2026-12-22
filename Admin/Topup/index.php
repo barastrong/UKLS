@@ -6,6 +6,7 @@ boot();
 require_login('admin');
 
 $style = ['User/Topup/index.css', 'Admin/Topup/index.css'];
+expire_stale_orders();
 $statuses = order_statuses();
 $orders = rows(
     'SELECT t.*, p.Username
@@ -51,6 +52,8 @@ app_nav('orders');
                         <thead>
                             <tr>
                                 <th>Pesanan</th>
+                                <th>Invoice</th>
+                                <th>Batas bayar</th>
                                 <th>Game</th>
                                 <th>Akun</th>
                                 <th>ID Game</th>
@@ -70,12 +73,15 @@ app_nav('orders');
                                 $username = (string) ($order['Username'] ?? '');
                                 $isGuest = $order['ID'] === null;
                                 $statusKey = order_status_key($order['status'] ?? null);
+                                $actions = order_admin_actions($statusKey);
                                 ?>
                                 <tr>
                                     <td>
                                         <span class="cell-mono cell-strong">#<?= $orderId ?></span>
                                         <span class="order-date"><?= e(tgl($order['Tanggal_Pembelian'] ?? null)) ?></span>
                                     </td>
+                                    <td class="cell-mono"><?= e($order['invoice_code'] ?? '-') ?></td>
+                                    <td><?= e(!empty($order['expires_at']) ? tgl($order['expires_at']) : '-') ?></td>
                                     <td>
                                         <div class="table-product">
                                             <?php if ($image !== ''): ?>
@@ -98,18 +104,21 @@ app_nav('orders');
                                     <td>
                                         <div class="order-status">
                                             <span class="badge badge--<?= e($statusKey) ?>"><?= e($statuses[$statusKey]) ?></span>
-                                            <form class="status-form" action="<?= e(url('Admin/Topup/status.php')) ?>" method="post">
-                                                <?= csrf_field() ?>
-                                                <input type="hidden" name="Id_TOPUP" value="<?= $orderId ?>">
-                                                <div class="field">
-                                                    <select name="status" aria-label="Status pesanan #<?= $orderId ?>" required>
-                                                        <?php foreach ($statuses as $key => $label): ?>
-                                                            <option value="<?= e($key) ?>"<?= $key === $statusKey ? ' selected' : '' ?>><?= e($label) ?></option>
-                                                        <?php endforeach; ?>
-                                                    </select>
-                                                </div>
-                                                <button class="btn btn--ghost btn--sm" type="submit">Simpan</button>
-                                            </form>
+                                            <?php if (!empty($order['payment_note'])): ?>
+                                                <p class="order-note"><?= e($order['payment_note']) ?></p>
+                                            <?php endif; ?>
+                                            <?php foreach ($actions as $target => $label): ?>
+                                                <?php $needsNote = ($statusKey === 'menunggu_verifikasi' && $target === 'pending') || ($statusKey === 'diproses' && $target === 'gagal'); ?>
+                                                <form class="status-form" action="<?= e(url('Admin/Topup/status.php')) ?>" method="post">
+                                                    <?= csrf_field() ?>
+                                                    <input type="hidden" name="Id_TOPUP" value="<?= $orderId ?>">
+                                                    <input type="hidden" name="status" value="<?= e($target) ?>">
+                                                    <div class="field">
+                                                        <input type="text" name="note" maxlength="255" placeholder="<?= $needsNote ? 'Catatan wajib diisi' : 'Catatan (opsional)' ?>" aria-label="Catatan untuk status <?= e($label) ?> pesanan #<?= $orderId ?>"<?= $needsNote ? ' required' : '' ?>>
+                                                    </div>
+                                                    <button class="btn btn--ghost btn--sm" type="submit"><?= e($label) ?></button>
+                                                </form>
+                                            <?php endforeach; ?>
                                         </div>
                                     </td>
                                     <td>
@@ -127,7 +136,7 @@ app_nav('orders');
                         </tbody>
                     </table>
                 </div>
-                <p class="table-foot">Status pesanan dapat diubah kapan saja. Menghapus pesanan bersifat permanen dan berlaku untuk semua akun.</p>
+                <p class="table-foot">Status pesanan mengikuti alur pembayaran dan tercatat di riwayat. Menghapus pesanan bersifat permanen dan berlaku untuk semua akun.</p>
             </section>
         <?php endif; ?>
     </div>

@@ -126,10 +126,11 @@ app_nav('home');
             <div>
                 <p class="eyebrow">Tanpa akun</p>
                 <h2>Mau cepat? Langsung top up.</h2>
-                <p>Kamu tidak wajib register untuk membuat pesanan. Setelah checkout, simpan nomor pesanan untuk konfirmasi ke admin. Punya akun tetap berguna untuk menyimpan riwayat top up.</p>
+                <p>Kamu tidak wajib register untuk membuat pesanan. Setelah checkout, simpan nomor pesanan dan email untuk membuka struk kapan saja. Punya akun tetap berguna untuk menyimpan riwayat top up.</p>
             </div>
             <div class="landing-guest__actions">
                 <a class="btn" href="<?= e(url('User/nextpage.php')) ?>">Mulai top up</a>
+                <a class="btn btn--ghost" href="<?= e(url('User/Pembelian/cek.php')) ?>">Cek pesanan</a>
                 <a class="btn btn--ghost" href="<?= e(url('registers.php')) ?>">Daftar akun</a>
             </div>
         </div>

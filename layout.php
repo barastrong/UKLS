@@ -70,6 +70,7 @@ function app_nav(?string $active = null): void
         $links = [
             'home' => ['Beranda', 'index.php'],
             'catalog' => ['Katalog', 'User/nextpage.php'],
+            'lookup' => ['Cek pesanan', 'User/Pembelian/cek.php'],
         ];
         $roleLabel = '';
     }
@@ -110,6 +111,107 @@ function app_nav(?string $active = null): void
             <?php endif; ?>
         </div>
     </header>
+    <?php
+}
+
+function order_transition_error_message(string $reason): string
+{
+    return match ($reason) {
+        'expired' => 'Pesanan sudah kedaluwarsa.',
+        'note_required' => 'Catatan wajib diisi untuk perubahan status ini.',
+        'note_too_long' => 'Catatan maksimal 255 karakter.',
+        'not_found' => 'Pesanan tidak ditemukan.',
+        'forbidden' => 'Akses ditolak.',
+        'invalid_file' => 'File bukti tidak valid.',
+        default => 'Perubahan status tidak diizinkan.',
+    };
+}
+
+function render_order_proof_panel(array $order, ?array $user, bool $showAudit = false): void
+{
+    $orderId = (int) $order['ID_TOPUP'];
+    $statusKey = order_status_key($order['status'] ?? null);
+    $isAdmin = $user !== null && ($user['level'] ?? '') === 'admin';
+    $proofUrl = payment_proof_url($order);
+    $ownsOrder = $user !== null
+        ? ($order['ID'] !== null && (int) $order['ID'] === (int) ($user['id'] ?? 0))
+        : $order['ID'] === null;
+    $canUpload = !$isAdmin && $ownsOrder && $statusKey === 'pending';
+    $note = trim((string) ($order['payment_note'] ?? ''));
+    $history = [];
+    if ($showAudit) {
+        $history = rows(
+            'SELECT h.*, p.Username
+             FROM topup_status_history h
+             LEFT JOIN pengguna p ON p.ID = h.changed_by
+             WHERE h.ID_TOPUP = ?
+             ORDER BY h.ID_HISTORY ASC',
+            [$orderId]
+        );
+    }
+    ?>
+    <section class="order-proof" id="bukti-pembayaran" aria-labelledby="proof-title-<?= $orderId ?>">
+        <div class="order-proof__head">
+            <div>
+                <p class="eyebrow">Pembayaran manual</p>
+                <h2 id="proof-title-<?= $orderId ?>">Bukti &amp; verifikasi</h2>
+            </div>
+            <span class="badge badge--<?= e($statusKey) ?>"><?= e(order_status_label($order['status'] ?? null)) ?></span>
+        </div>
+        <dl class="order-proof__meta">
+            <div>
+                <dt>Invoice</dt>
+                <dd class="cell-mono"><?= e($order['invoice_code'] ?? '-') ?></dd>
+            </div>
+            <div>
+                <dt>Batas pembayaran</dt>
+                <dd><?= e(!empty($order['expires_at']) ? tgl($order['expires_at']) : '-') ?></dd>
+            </div>
+            <?php if ($note !== ''): ?>
+                <div class="order-proof__note">
+                    <dt>Catatan</dt>
+                    <dd><?= e($note) ?></dd>
+                </div>
+            <?php endif; ?>
+        </dl>
+        <?php if ($proofUrl !== ''): ?>
+            <p class="order-proof__file"><a class="btn btn--ghost btn--sm" href="<?= e($proofUrl) ?>" target="_blank" rel="noopener">Lihat bukti pembayaran</a></p>
+        <?php endif; ?>
+        <?php if ($canUpload): ?>
+            <form class="order-proof__upload" action="<?= e(url('User/Pembelian/bukti.php')) ?>" method="post" enctype="multipart/form-data">
+                <?= csrf_field() ?>
+                <input type="hidden" name="Id_TOPUP" value="<?= $orderId ?>">
+                <div class="field">
+                    <label for="proof-file-<?= $orderId ?>">Unggah bukti pembayaran</label>
+                    <input id="proof-file-<?= $orderId ?>" type="file" name="bukti" accept="image/jpeg,image/png,image/webp" required>
+                    <small>JPG, PNG, atau WebP. Maksimal 5 MB.</small>
+                </div>
+                <button class="btn" type="submit">Kirim bukti</button>
+            </form>
+        <?php endif; ?>
+        <?php if ($showAudit): ?>
+            <div class="order-proof__audit">
+                <h3>Riwayat status</h3>
+                <?php if ($history === []): ?>
+                    <p class="muted">Belum ada riwayat status.</p>
+                <?php else: ?>
+                    <ol class="audit-list">
+                        <?php foreach ($history as $event): ?>
+                            <li>
+                                <span class="badge badge--<?= e(order_status_key($event['from_status'] ?? null)) ?>"><?= e($event['from_status'] ? order_status_label($event['from_status']) : 'Baru') ?></span>
+                                <span aria-hidden="true">&rarr;</span>
+                                <span class="badge badge--<?= e(order_status_key($event['to_status'] ?? null)) ?>"><?= e(order_status_label($event['to_status'])) ?></span>
+                                <small><?= e(tgl($event['created_at'] ?? null)) ?> &middot; <?= e($event['actor_type']) ?><?= !empty($event['Username']) ? ' (' . e($event['Username']) . ')' : '' ?></small>
+                                <?php if (trim((string) ($event['note'] ?? '')) !== ''): ?>
+                                    <p><?= e($event['note']) ?></p>
+                                <?php endif; ?>
+                            </li>
+                        <?php endforeach; ?>
+                    </ol>
+                <?php endif; ?>
+            </div>
+        <?php endif; ?>
+    </section>
     <?php
 }
 

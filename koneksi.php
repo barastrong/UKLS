@@ -357,10 +357,38 @@ function row(string $sql, array $params = []): ?array
 function exec_sql(string $sql, array $params = []): int
 {
     $statement = stmt($sql, $params);
-    $insertId = (int) db()->insert_id;
+    $insertId = (int) $statement->insert_id;
     $affected = (int) $statement->affected_rows;
     $statement->close();
     return $insertId > 0 ? $insertId : $affected;
+}
+
+function run_in_transaction(callable $callback): mixed
+{
+    $db = db();
+    $probe = 'ukls_probe_' . bin2hex(random_bytes(6));
+    $nested = false;
+    try {
+        $db->query('SAVEPOINT ' . $probe);
+        $db->query('RELEASE SAVEPOINT ' . $probe);
+        $nested = true;
+    } catch (mysqli_sql_exception) {
+    }
+    if ($nested) {
+        return $callback();
+    }
+    $db->begin_transaction();
+    try {
+        $result = $callback();
+        $db->commit();
+        return $result;
+    } catch (Throwable $exception) {
+        try {
+            $db->rollback();
+        } catch (Throwable) {
+        }
+        throw $exception;
+    }
 }
 
 function price_input(mixed $raw): float
@@ -452,9 +480,12 @@ function order_statuses(): array
 {
     return [
         'pending' => 'Menunggu pembayaran',
+        'menunggu_verifikasi' => 'Menunggu verifikasi',
         'diproses' => 'Diproses',
         'selesai' => 'Selesai',
+        'gagal' => 'Gagal diproses',
         'dibatalkan' => 'Dibatalkan',
+        'kedaluwarsa' => 'Kedaluwarsa',
     ];
 }
 
@@ -468,6 +499,360 @@ function order_status_label(?string $status): string
 {
     $statuses = order_statuses();
     return $statuses[order_status_key($status)];
+}
+
+function order_transition_targets(string $actorType, string $fromStatus): array
+{
+    $transitions = match ($actorType) {
+        'customer', 'guest' => [
+            'pending' => ['menunggu_verifikasi'],
+        ],
+        'admin' => [
+            'pending' => ['diproses', 'dibatalkan'],
+            'menunggu_verifikasi' => ['diproses', 'pending'],
+            'diproses' => ['selesai', 'gagal'],
+        ],
+        'system' => [
+            'pending' => ['kedaluwarsa'],
+        ],
+        default => [],
+    };
+    return $transitions[$fromStatus] ?? [];
+}
+
+function order_admin_actions(string $fromStatus): array
+{
+    return match ($fromStatus) {
+        'pending' => [
+            'diproses' => 'Pembayaran diterima',
+            'dibatalkan' => 'Batalkan',
+        ],
+        'menunggu_verifikasi' => [
+            'diproses' => 'Setujui bukti',
+            'pending' => 'Tolak bukti',
+        ],
+        'diproses' => [
+            'selesai' => 'Selesaikan',
+            'gagal' => 'Gagal diproses',
+        ],
+        default => [],
+    };
+}
+
+function order_invoice_code(): string
+{
+    return 'INV-' . date('Ymd') . '-' . strtoupper(bin2hex(random_bytes(4)));
+}
+
+function order_is_expired(array $order): bool
+{
+    return array_key_exists('is_expired', $order)
+        ? (int) $order['is_expired'] === 1
+        : (!empty($order['expires_at']) && strtotime((string) $order['expires_at']) <= time());
+}
+
+function order_apply_transition(int $orderId, string $fromStatus, string $toStatus, string $actorType, ?int $changedBy, ?string $note, array $metadata = []): bool
+{
+    $changedBy = in_array($actorType, ['system', 'guest'], true) ? null : ($changedBy !== null && $changedBy > 0 ? $changedBy : null);
+    $sets = ['status = ?', 'payment_note = ?'];
+    $params = [$toStatus, $note];
+    $allowed = [
+        'payment_proof_path' => 'payment_proof_path = ?',
+        'payment_proof_mime' => 'payment_proof_mime = ?',
+        'payment_proof_at' => 'payment_proof_at = NOW()',
+    ];
+    foreach ($allowed as $key => $assignment) {
+        if (!array_key_exists($key, $metadata)) {
+            continue;
+        }
+        $sets[] = $assignment;
+        if ($key !== 'payment_proof_at') {
+            $params[] = $metadata[$key];
+        }
+    }
+    if ($toStatus === 'diproses') {
+        $sets[] = 'verified_at = NOW()';
+    } elseif ($toStatus === 'selesai') {
+        $sets[] = 'completed_at = NOW()';
+    }
+    $params[] = $orderId;
+    $params[] = $fromStatus;
+    $updated = exec_sql(
+        'UPDATE topup SET ' . implode(', ', $sets) . ' WHERE ID_TOPUP = ? AND status = ?',
+        $params
+    );
+    if ($updated !== 1) {
+        return false;
+    }
+    exec_sql(
+        'INSERT INTO topup_status_history (ID_TOPUP, from_status, to_status, actor_type, changed_by, note, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, NOW())',
+        [$orderId, $fromStatus, $toStatus, $actorType, $changedBy, $note]
+    );
+    return true;
+}
+
+function expire_locked_order(array $order): bool
+{
+    return order_apply_transition((int) $order['ID_TOPUP'], 'pending', 'kedaluwarsa', 'system', null, null);
+}
+
+function expire_stale_orders(): int
+{
+    return run_in_transaction(static function (): int {
+        $stale = rows(
+            "SELECT ID_TOPUP FROM topup
+             WHERE status = 'pending' AND expires_at IS NOT NULL AND expires_at <= NOW()
+             FOR UPDATE"
+        );
+        $count = 0;
+        foreach ($stale as $order) {
+            if (order_apply_transition((int) $order['ID_TOPUP'], 'pending', 'kedaluwarsa', 'system', null, null)) {
+                $count++;
+            }
+        }
+        return $count;
+    });
+}
+
+function order_transition_note(string $fromStatus, string $toStatus, ?string $note): array
+{
+    $note = $note === null ? '' : trim($note);
+    $required = ($fromStatus === 'menunggu_verifikasi' && $toStatus === 'pending')
+        || ($fromStatus === 'diproses' && $toStatus === 'gagal');
+    if ($required && $note === '') {
+        return [null, 'note_required'];
+    }
+    if (text_len($note) > 255) {
+        return [null, 'note_too_long'];
+    }
+    return [$note === '' ? null : $note, null];
+}
+
+function transition_order_status(int $orderId, string $toStatus, string $actorType, ?int $changedBy = null, ?string $note = null): array
+{
+    if (!in_array($actorType, ['system', 'customer', 'guest', 'admin'], true)) {
+        return ['ok' => false, 'reason' => 'invalid_actor'];
+    }
+    return run_in_transaction(static function () use ($orderId, $toStatus, $actorType, $changedBy, $note): array {
+        $order = row(
+            'SELECT *, (expires_at IS NOT NULL AND expires_at <= NOW()) AS is_expired
+             FROM topup WHERE ID_TOPUP = ? LIMIT 1 FOR UPDATE',
+            [$orderId]
+        );
+        if (!$order) {
+            return ['ok' => false, 'reason' => 'not_found'];
+        }
+        $fromStatus = order_status_key($order['status'] ?? null);
+        if ($fromStatus === 'pending' && order_is_expired($order)) {
+            expire_locked_order($order);
+            if ($actorType === 'system' && $toStatus === 'kedaluwarsa') {
+                return ['ok' => true, 'reason' => null, 'status' => 'kedaluwarsa'];
+            }
+            return ['ok' => false, 'reason' => 'expired', 'status' => 'kedaluwarsa'];
+        }
+        if (!in_array($toStatus, order_transition_targets($actorType, $fromStatus), true)) {
+            return ['ok' => false, 'reason' => 'invalid_transition'];
+        }
+        [$cleanNote, $noteError] = order_transition_note($fromStatus, $toStatus, $note);
+        if ($noteError !== null) {
+            return ['ok' => false, 'reason' => $noteError];
+        }
+        if (!order_apply_transition($orderId, $fromStatus, $toStatus, $actorType, $changedBy, $cleanNote)) {
+            return ['ok' => false, 'reason' => 'invalid_transition'];
+        }
+        return ['ok' => true, 'reason' => null, 'status' => $toStatus];
+    });
+}
+
+function payment_proof_dir(): string
+{
+    return __DIR__ . '/storage/payment-proofs';
+}
+
+function payment_proof_path(?string $filename): ?string
+{
+    if ($filename === null || preg_match('/\A[a-f0-9]{32}\.(?:jpg|png|webp)\z/D', $filename) !== 1) {
+        return null;
+    }
+    $dir = realpath(payment_proof_dir());
+    if ($dir === false) {
+        return null;
+    }
+    $path = $dir . DIRECTORY_SEPARATOR . $filename;
+    if (is_link($path) || !is_file($path)) {
+        return null;
+    }
+    $real = realpath($path);
+    if ($real === false || strcasecmp(dirname($real), $dir) !== 0) {
+        return null;
+    }
+    return $real;
+}
+
+function payment_proof_url(?array $order): string
+{
+    $orderId = (int) ($order['ID_TOPUP'] ?? 0);
+    if ($orderId < 1 || payment_proof_path(isset($order['payment_proof_path']) ? (string) $order['payment_proof_path'] : null) === null) {
+        return '';
+    }
+    return url('User/Pembelian/bukti.php?id=' . $orderId);
+}
+
+function save_payment_proof(array $file): string
+{
+    $error = (int) ($file['error'] ?? UPLOAD_ERR_NO_FILE);
+    if ($error !== UPLOAD_ERR_OK) {
+        throw new RuntimeException($error === UPLOAD_ERR_INI_SIZE || $error === UPLOAD_ERR_FORM_SIZE
+            ? 'Ukuran bukti pembayaran terlalu besar.'
+            : 'Pilih file bukti pembayaran.');
+    }
+    $tmp = $file['tmp_name'] ?? null;
+    if (!is_string($tmp) || $tmp === '' || !is_uploaded_file($tmp)) {
+        throw new RuntimeException('File bukti pembayaran tidak valid.');
+    }
+    $size = filesize($tmp);
+    if ($size === false || $size < 1 || $size > 5 * 1024 * 1024) {
+        throw new RuntimeException('Ukuran bukti pembayaran maksimal 5 MB.');
+    }
+    $mime = (new finfo(FILEINFO_MIME_TYPE))->file($tmp);
+    $extensions = ['image/jpeg' => 'jpg', 'image/png' => 'png', 'image/webp' => 'webp'];
+    if (!is_string($mime) || !isset($extensions[$mime])) {
+        throw new RuntimeException('Format bukti harus JPG, PNG, atau WebP.');
+    }
+    $image = getimagesize($tmp);
+    if ($image === false || ($image['mime'] ?? '') !== $mime) {
+        throw new RuntimeException('File bukti bukan gambar yang valid.');
+    }
+    $dir = payment_proof_dir();
+    if (!is_dir($dir) && !mkdir($dir, 0775, true) && !is_dir($dir)) {
+        throw new RuntimeException('Penyimpanan bukti pembayaran belum siap.');
+    }
+    do {
+        $filename = bin2hex(random_bytes(16)) . '.' . $extensions[$mime];
+        $target = $dir . DIRECTORY_SEPARATOR . $filename;
+    } while (file_exists($target) || is_link($target));
+    if (!move_uploaded_file($tmp, $target)) {
+        throw new RuntimeException('Bukti pembayaran gagal disimpan.');
+    }
+    @chmod($target, 0640);
+    return $filename;
+}
+
+function delete_payment_proof(?string $filename): void
+{
+    $path = payment_proof_path($filename);
+    if ($path !== null) {
+        @unlink($path);
+    }
+}
+
+function attach_payment_proof(int $orderId, string $filename, string $actorType, ?int $changedBy = null): array
+{
+    if (!in_array($actorType, ['customer', 'guest'], true)) {
+        return ['ok' => false, 'reason' => 'forbidden'];
+    }
+    $path = payment_proof_path($filename);
+    if ($path === null) {
+        return ['ok' => false, 'reason' => 'invalid_file'];
+    }
+    $mime = (new finfo(FILEINFO_MIME_TYPE))->file($path);
+    if (!in_array($mime, ['image/jpeg', 'image/png', 'image/webp'], true)) {
+        return ['ok' => false, 'reason' => 'invalid_file'];
+    }
+    $result = run_in_transaction(static function () use ($orderId, $filename, $mime, $actorType, $changedBy): array {
+        $order = row(
+            'SELECT *, (expires_at IS NOT NULL AND expires_at <= NOW()) AS is_expired
+             FROM topup WHERE ID_TOPUP = ? LIMIT 1 FOR UPDATE',
+            [$orderId]
+        );
+        if (!$order) {
+            return ['ok' => false, 'reason' => 'not_found'];
+        }
+        $ownsOrder = $actorType === 'customer'
+            ? ($order['ID'] !== null && $changedBy !== null && (int) $order['ID'] === (int) $changedBy)
+            : $order['ID'] === null;
+        if (!$ownsOrder) {
+            return ['ok' => false, 'reason' => 'forbidden'];
+        }
+        $fromStatus = order_status_key($order['status'] ?? null);
+        if ($fromStatus === 'pending' && order_is_expired($order)) {
+            expire_locked_order($order);
+            return ['ok' => false, 'reason' => 'expired'];
+        }
+        if (!in_array('menunggu_verifikasi', order_transition_targets($actorType, $fromStatus), true)) {
+            return ['ok' => false, 'reason' => 'invalid_status'];
+        }
+        $updated = order_apply_transition($orderId, $fromStatus, 'menunggu_verifikasi', $actorType, $changedBy, null, [
+            'payment_proof_path' => $filename,
+            'payment_proof_mime' => $mime,
+            'payment_proof_at' => true,
+        ]);
+        if (!$updated) {
+            return ['ok' => false, 'reason' => 'invalid_status'];
+        }
+        return ['ok' => true, 'old_path' => isset($order['payment_proof_path']) ? (string) $order['payment_proof_path'] : null];
+    });
+    if ($result['ok'] ?? false) {
+        if (!empty($result['old_path']) && $result['old_path'] !== $filename) {
+            delete_payment_proof($result['old_path']);
+        }
+    }
+    return $result;
+}
+
+function find_order_for_viewer(int $orderId, ?array $user = null, ?array $session = null, bool $allowGuestWithUser = false): ?array
+{
+    if ($orderId < 1 || $orderId > 2147483647) {
+        return null;
+    }
+    $session ??= $_SESSION ?? [];
+    $isAdmin = $user !== null && ($user['level'] ?? '') === 'admin';
+    if ($isAdmin) {
+        return row(
+            'SELECT t.*, p.Username FROM topup t LEFT JOIN pengguna p ON p.ID = t.ID WHERE t.ID_TOPUP = ? LIMIT 1',
+            [$orderId]
+        );
+    }
+    if ($user !== null) {
+        $order = row(
+            'SELECT t.*, p.Username FROM topup t LEFT JOIN pengguna p ON p.ID = t.ID
+             WHERE t.ID_TOPUP = ? AND t.ID = ? LIMIT 1',
+            [$orderId, (int) ($user['id'] ?? 0)]
+        );
+        if ($order || !$allowGuestWithUser) {
+            return $order;
+        }
+    }
+    if (!empty($session['last_order_guest']) && (int) ($session['last_order'] ?? 0) === $orderId) {
+        return row(
+            'SELECT t.*, p.Username FROM topup t LEFT JOIN pengguna p ON p.ID = t.ID
+             WHERE t.ID_TOPUP = ? AND t.ID IS NULL LIMIT 1',
+            [$orderId]
+        );
+    }
+    return null;
+}
+
+function delete_order_with_proof(int $orderId, array $user): bool
+{
+    $isAdmin = ($user['level'] ?? '') === 'admin';
+    $path = run_in_transaction(static function () use ($orderId, $user, $isAdmin): ?string {
+        $order = row(
+            'SELECT ID, payment_proof_path FROM topup WHERE ID_TOPUP = ? LIMIT 1 FOR UPDATE',
+            [$orderId]
+        );
+        if (!$order || (!$isAdmin && (int) $order['ID'] !== (int) ($user['id'] ?? 0))) {
+            return null;
+        }
+        exec_sql('DELETE FROM topup WHERE ID_TOPUP = ?', [$orderId]);
+        return isset($order['payment_proof_path']) ? (string) $order['payment_proof_path'] : '';
+    });
+    if ($path === null) {
+        return false;
+    }
+    delete_payment_proof($path);
+    return true;
 }
 
 function payment_method_base(): array
@@ -803,38 +1188,133 @@ function place_order(?int $userId, int $picId, int $gameId, int $qty, string $em
     if ($email !== '' && (!filter_var($email, FILTER_VALIDATE_EMAIL) || text_len($email) > 250)) {
         throw new RuntimeException('Format email tidak valid.');
     }
-    $product = row('SELECT ID_PIC, Nama, Image_path, Price FROM images WHERE ID_PIC = ? LIMIT 1', [$picId]);
-    if (!$product) {
-        throw new RuntimeException('Produk tidak ditemukan.');
-    }
-    $total = round((float) $product['Price'] * $qty, 2);
-    if ($total > 99999999.99) {
-        throw new RuntimeException('Total pesanan melebihi batas harga.');
-    }
-    $params = [
-        $picId,
-        $product['Nama'],
-        $gameId,
-        $email,
-        (string) $qty,
-        (string) ($product['Image_path'] ?? ''),
-        number_format($total, 2, '.', ''),
-        $paymentMethod,
-    ];
-    if ($userId === null) {
-        $orderId = exec_sql(
-            'INSERT INTO topup (ID_PIC, Nama, User_ID, Email, Quantity, Image_path, ID, Price, payment_method) VALUES (?, ?, ?, ?, ?, ?, NULL, ?, ?)',
-            $params
+    return run_in_transaction(static function () use ($userId, $picId, $gameId, $qty, $email, $paymentMethod): int {
+        $product = row('SELECT ID_PIC, Nama, Image_path, Price FROM images WHERE ID_PIC = ? LIMIT 1', [$picId]);
+        if (!$product) {
+            throw new RuntimeException('Produk tidak ditemukan.');
+        }
+        $total = round((float) $product['Price'] * $qty, 2);
+        if ($total > 99999999.99) {
+            throw new RuntimeException('Total pesanan melebihi batas harga.');
+        }
+        $orderId = 0;
+        for ($attempt = 1; $attempt <= 3; $attempt++) {
+            try {
+                $orderId = exec_sql(
+                    'INSERT INTO topup (ID_PIC, Nama, User_ID, Email, Quantity, Image_path, ID, Price, payment_method, invoice_code, expires_at)
+                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, DATE_ADD(NOW(), INTERVAL 24 HOUR))',
+                    [
+                        $picId,
+                        $product['Nama'],
+                        $gameId,
+                        $email,
+                        (string) $qty,
+                        (string) ($product['Image_path'] ?? ''),
+                        $userId,
+                        number_format($total, 2, '.', ''),
+                        $paymentMethod,
+                        order_invoice_code(),
+                    ]
+                );
+                break;
+            } catch (mysqli_sql_exception $exception) {
+                if ((int) $exception->getCode() === 1062 && str_contains($exception->getMessage(), 'uq_topup_invoice') && $attempt < 3) {
+                    continue;
+                }
+                throw $exception;
+            }
+        }
+        if ($orderId <= 0) {
+            throw new RuntimeException('Pesanan gagal disimpan.');
+        }
+        $actorType = $userId === null ? 'guest' : 'customer';
+        exec_sql(
+            'INSERT INTO topup_status_history (ID_TOPUP, from_status, to_status, actor_type, changed_by, note, created_at)
+             VALUES (?, NULL, ?, ?, ?, NULL, NOW())',
+            [$orderId, 'pending', $actorType, $userId]
         );
-    } else {
-        array_splice($params, 6, 0, [$userId]);
-        $orderId = exec_sql(
-            'INSERT INTO topup (ID_PIC, Nama, User_ID, Email, Quantity, Image_path, ID, Price, payment_method) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
-            $params
-        );
+        return $orderId;
+    });
+}
+
+function consume_order_lookup_attempt(string $ip, ?int $orderId, string $email): bool
+{
+    $ip = trim($ip);
+    if (filter_var($ip, FILTER_VALIDATE_IP) === false) {
+        $ip = 'unknown';
     }
-    if ($orderId <= 0) {
-        throw new RuntimeException('Pesanan gagal disimpan.');
+    $email = strtolower(trim($email));
+    $buckets = [['ip:' . $ip, 15]];
+    if ($orderId !== null && $orderId >= 1 && $orderId <= 2147483647) {
+        $buckets[] = ['order:' . $orderId, 8];
     }
-    return $orderId;
+    if ($email !== '' && text_len($email) <= 250) {
+        $buckets[] = ['email:' . $email, 8];
+    }
+
+    $db = db();
+    $db->begin_transaction();
+    try {
+        $allowed = true;
+        foreach ($buckets as [$bucket, $limit]) {
+            $bucketKey = hash('sha256', $bucket);
+            $insert = stmt(
+                'INSERT IGNORE INTO order_lookup_attempts (bucket_key, attempts, window_started_at) VALUES (?, 1, NOW())',
+                [$bucketKey]
+            );
+            $inserted = (int) $insert->affected_rows === 1;
+            $insert->close();
+            if ($inserted) {
+                $attempts = 1;
+            } else {
+                $state = row(
+                    'SELECT attempts, (window_started_at <= DATE_SUB(NOW(), INTERVAL 900 SECOND)) AS expired
+                     FROM order_lookup_attempts
+                     WHERE bucket_key = ?
+                     FOR UPDATE',
+                    [$bucketKey]
+                );
+                if ($state !== null && (int) $state['expired'] === 1) {
+                    exec_sql(
+                        'UPDATE order_lookup_attempts SET attempts = 1, window_started_at = NOW() WHERE bucket_key = ?',
+                        [$bucketKey]
+                    );
+                    $attempts = 1;
+                } else {
+                    exec_sql(
+                        'UPDATE order_lookup_attempts SET attempts = attempts + 1 WHERE bucket_key = ?',
+                        [$bucketKey]
+                    );
+                    $attempts = (int) ($state['attempts'] ?? 0) + 1;
+                }
+            }
+            if ($attempts > $limit) {
+                $allowed = false;
+            }
+        }
+        $db->commit();
+    } catch (Throwable $exception) {
+        $db->rollback();
+        throw $exception;
+    }
+
+    if (random_int(1, 100) === 1) {
+        try {
+            exec_sql('DELETE FROM order_lookup_attempts WHERE window_started_at < DATE_SUB(NOW(), INTERVAL 1 DAY) LIMIT 1000');
+        } catch (mysqli_sql_exception) {
+        }
+    }
+    return $allowed;
+}
+
+function find_guest_order_for_lookup(int $orderId, string $email): ?array
+{
+    $email = strtolower(trim($email));
+    if ($orderId < 1 || $orderId > 2147483647 || $email === '' || text_len($email) > 250 || filter_var($email, FILTER_VALIDATE_EMAIL) === false) {
+        return null;
+    }
+    return row(
+        'SELECT * FROM topup WHERE ID_TOPUP = ? AND ID IS NULL AND LOWER(Email) = ? LIMIT 1',
+        [$orderId, $email]
+    );
 }

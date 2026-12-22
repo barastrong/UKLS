@@ -3,7 +3,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/../../layout.php';
 boot();
-require_login('admin');
+$user = require_login('admin');
 require_post_csrf();
 
 $idRaw = field('Id_TOPUP');
@@ -13,7 +13,9 @@ if ($orderId < 1) {
     flash('Pesanan tidak ditemukan.', 'error');
     redirect('Admin/Topup/index.php');
 }
-
-$deleted = exec_sql('DELETE FROM topup WHERE ID_TOPUP = ?', [$orderId]);
-flash($deleted > 0 ? 'Pesanan berhasil dihapus.' : 'Pesanan tidak ditemukan.', $deleted > 0 ? 'ok' : 'error');
+$deleted = delete_order_with_proof($orderId, $user);
+if ($deleted && (int) ($_SESSION['last_order'] ?? 0) === $orderId) {
+    unset($_SESSION['last_order'], $_SESSION['last_order_guest']);
+}
+flash($deleted ? 'Pesanan berhasil dihapus.' : 'Pesanan tidak ditemukan.', $deleted ? 'ok' : 'error');
 redirect('Admin/Topup/index.php');

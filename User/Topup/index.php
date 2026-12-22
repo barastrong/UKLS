@@ -8,6 +8,7 @@ $user = require_login($requiredLevel);
 $style = $style ?? 'User/Topup/index.css';
 $base = $user['level'] === 'admin' ? 'Admin' : 'User';
 
+expire_stale_orders();
 $orders = rows(
     'SELECT * FROM topup WHERE ID = ? ORDER BY Tanggal_Pembelian DESC, ID_TOPUP DESC',
     [(int) $user['id']]
@@ -50,6 +51,8 @@ app_nav('orders');
                         <thead>
                             <tr>
                                 <th>Pesanan</th>
+                                <th>Invoice</th>
+                                <th>Batas bayar</th>
                                 <th>Game</th>
                                 <th>ID Game</th>
                                 <th>Jumlah</th>
@@ -72,6 +75,8 @@ app_nav('orders');
                                         <span class="cell-mono cell-strong">#<?= $orderId ?></span>
                                         <span class="order-date"><?= e(tgl($order['Tanggal_Pembelian'] ?? null)) ?></span>
                                     </td>
+                                    <td class="cell-mono"><?= e($order['invoice_code'] ?? '-') ?></td>
+                                    <td><?= e(!empty($order['expires_at']) ? tgl($order['expires_at']) : '-') ?></td>
                                     <td>
                                         <div class="table-product">
                                             <?php if ($image !== ''): ?>
@@ -86,7 +91,12 @@ app_nav('orders');
                                     <td class="cell-mono"><?= e($order['User_ID']) ?></td>
                                     <td><?= e($order['Quantity']) ?> item</td>
                                     <td><?= e(payment_method_label($order['payment_method'] ?? null)) ?></td>
-                                    <td><span class="badge badge--<?= e($statusKey) ?>"><?= e(order_status_label($order['status'] ?? null)) ?></span></td>
+                                    <td>
+                                        <span class="badge badge--<?= e($statusKey) ?>"><?= e(order_status_label($order['status'] ?? null)) ?></span>
+                                        <?php if (!empty($order['payment_note'])): ?>
+                                            <span class="order-note"><?= e($order['payment_note']) ?></span>
+                                        <?php endif; ?>
+                                    </td>
                                     <td class="cell-strong"><?= e(rupiah($order['Price'])) ?></td>
                                     <td>
                                         <div class="order-actions">

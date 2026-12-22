@@ -1,5 +1,14 @@
 .data-table--admin-orders {
-    min-width: 1260px;
+    min-width: 1560px;
+}
+
+.order-note {
+    max-width: 230px;
+    margin: 0;
+    color: var(--ink-soft);
+    font-size: 0.75rem;
+    line-height: 1.4;
+    overflow-wrap: anywhere;
 }
 
 .order-user {
@@ -14,7 +23,7 @@
     display: grid;
     gap: 8px;
     justify-items: start;
-    min-width: 236px;
+    min-width: 280px;
 }
 
 .status-form {
@@ -29,7 +38,7 @@
     min-width: 0;
 }
 
-.status-form select {
+.status-form input:not([type='hidden']) {
     min-height: 44px;
     padding: 6px 10px;
     font-size: 0.8125rem;

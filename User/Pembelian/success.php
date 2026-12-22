@@ -15,13 +15,8 @@ if ($orderId < 1) {
     redirect($fallbackPath);
 }
 
-$order = null;
-if ($user !== null) {
-    $order = row('SELECT * FROM topup WHERE ID_TOPUP = ? AND ID = ? LIMIT 1', [$orderId, (int) $user['id']]);
-}
-if (!$order && !empty($_SESSION['last_order_guest'])) {
-    $order = row('SELECT * FROM topup WHERE ID_TOPUP = ? AND ID IS NULL LIMIT 1', [$orderId]);
-}
+expire_stale_orders();
+$order = $orderId > 0 ? find_order_for_viewer($orderId, $user, $_SESSION, true) : null;
 if (!$order) {
     flash('Pesanan tidak ditemukan.', 'error');
     redirect($fallbackPath);
@@ -68,8 +63,16 @@ app_nav('orders');
                             <dd class="cell-mono">#<?= (int) $order['ID_TOPUP'] ?></dd>
                         </div>
                         <div>
+                            <dt>Invoice</dt>
+                            <dd class="cell-mono"><?= e($order['invoice_code'] ?? '-') ?></dd>
+                        </div>
+                        <div>
                             <dt>Status</dt>
                             <dd><span class="badge badge--<?= e($statusKey) ?>"><?= e(order_status_label($order['status'] ?? null)) ?></span></dd>
+                        </div>
+                        <div>
+                            <dt>Batas pembayaran</dt>
+                            <dd><?= e(!empty($order['expires_at']) ? tgl($order['expires_at']) : '-') ?></dd>
                         </div>
                         <div>
                             <dt>ID Game</dt>
@@ -148,11 +151,13 @@ app_nav('orders');
                             <a class="btn btn--ghost btn--block" href="<?= e($ordersUrl) ?>">Lihat semua pesanan</a>
                             <a class="btn btn--ghost btn--block" href="<?= e($catalogUrl) ?>">Kembali ke katalog</a>
                         <?php else: ?>
+                            <a class="btn btn--ghost btn--block" href="<?= e(url('User/Pembelian/cek.php')) ?>">Cek pesanan tamu</a>
                             <a class="btn btn--ghost btn--block" href="<?= e($catalogUrl) ?>">Top up lagi</a>
                         <?php endif; ?>
                     </div>
                 </aside>
             </div>
+            <?php render_order_proof_panel($order, $user, false); ?>
         </section>
     </div>
 </main>
