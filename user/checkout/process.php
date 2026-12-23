@@ -26,6 +26,7 @@ $gameIdRaw = field('Id_Game');
 $qtyRaw = field('jumlah');
 $email = field('email');
 $paymentMethod = field('metode');
+$voucherCode = field('voucher');
 if ($email === '') {
     $email = $user['email'] ?? '';
 }
@@ -49,7 +50,7 @@ if (!array_key_exists($paymentMethod, payment_methods())) {
 }
 
 try {
-    $orderId = place_order($user !== null ? (int) $user['id'] : null, $productId, (int) $gameIdRaw, (int) $qtyRaw, $email, $paymentMethod);
+    $orderId = place_order($user !== null ? (int) $user['id'] : null, $productId, (int) $gameIdRaw, (int) $qtyRaw, $email, $paymentMethod, $voucherCode);
     $_SESSION['last_order'] = $orderId;
     $_SESSION['last_order_guest'] = $user === null;
     flash('Pesanan berhasil dibuat.');

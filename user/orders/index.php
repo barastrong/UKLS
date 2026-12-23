@@ -69,6 +69,8 @@ app_nav('orders');
                                 $image = image_url($order['Image_path'] ?? '');
                                 $detailUrl = url($base . '/game.php?id=' . (int) $order['ID_PIC']);
                                 $statusKey = order_status_key($order['status'] ?? null);
+                                $voucherCode = trim((string) ($order['voucher_code'] ?? ''));
+                                $discountAmount = order_discount_amount($order);
                                 ?>
                                 <tr>
                                     <td>
@@ -97,7 +99,15 @@ app_nav('orders');
                                             <span class="order-note"><?= e($order['payment_note']) ?></span>
                                         <?php endif; ?>
                                     </td>
-                                    <td class="cell-strong"><?= e(rupiah($order['Price'])) ?></td>
+                                    <td class="cell-strong">
+                                        <?= e(rupiah($order['Price'])) ?>
+                                        <?php if ($discountAmount > 0): ?>
+                                            <span class="order-breakdown">
+                                                <span>Subtotal <?= e(rupiah(order_subtotal($order))) ?></span>
+                                                <span class="order-breakdown__discount">Voucher <?= e($voucherCode !== '' ? $voucherCode : 'diskon') ?> -<?= e(rupiah($discountAmount)) ?></span>
+                                            </span>
+                                        <?php endif; ?>
+                                    </td>
                                     <td>
                                         <div class="order-actions">
                                             <a class="btn btn--ghost btn--sm" href="<?= e(url($base . '/receipt/index.php?id=' . $orderId)) ?>">Struk</a>

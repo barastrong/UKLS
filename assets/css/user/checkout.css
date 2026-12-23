@@ -42,6 +42,18 @@
     line-height: 1.25;
 }
 
+.summary-list div[hidden] {
+    display: none;
+}
+
+.voucher-input {
+    text-transform: uppercase;
+}
+
+.voucher-help.is-error {
+    color: var(--danger-dark);
+}
+
 .summary-list {
     display: grid;
     gap: 0;

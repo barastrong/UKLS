@@ -39,6 +39,10 @@ $siteTagline = site_setting('site_tagline', 'Game top up');
 $contactEmail = trim(site_setting('contact_email'));
 $whatsappText = trim(site_setting('contact_whatsapp'));
 $whatsappLink = whatsapp_url($whatsappText);
+$voucherCode = trim((string) ($order['voucher_code'] ?? ''));
+$discountAmount = order_discount_amount($order);
+$hasVoucher = $voucherCode !== '' || $discountAmount > 0;
+$subtotal = order_subtotal($order);
 
 doc_head('Struk #' . $orderId, 'receipt-page', [$style]);
 app_nav('orders');
@@ -105,6 +109,16 @@ app_nav('orders');
                     </div>
                 </div>
                 <dl class="paper-lines">
+                    <?php if ($hasVoucher): ?>
+                        <div>
+                            <dt>Subtotal</dt>
+                            <dd><?= e(rupiah($subtotal)) ?></dd>
+                        </div>
+                        <div>
+                            <dt>Diskon voucher<?= $voucherCode !== '' ? ' (' . e($voucherCode) . ')' : '' ?></dt>
+                            <dd>-<?= e(rupiah($discountAmount)) ?></dd>
+                        </div>
+                    <?php endif; ?>
                     <div>
                         <dt>Metode pembayaran</dt>
                         <dd><?= e(payment_method_label($order['payment_method'] ?? null)) ?></dd>

@@ -54,6 +54,7 @@ function app_nav(?string $active = null): void
                 'dashboard' => ['Dasbor', 'admin/dashboard.php'],
                 'catalog' => ['Katalog', 'admin/catalog.php'],
                 'products' => ['Kelola produk', 'admin/products/index.php'],
+                'vouchers' => ['Voucher', 'admin/vouchers/index.php'],
                 'orders' => ['Pesanan', 'admin/orders/index.php'],
                 'users' => ['Pengguna', 'admin/users/index.php'],
                 'settings' => ['Pengaturan', 'admin/settings/index.php'],

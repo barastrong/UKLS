@@ -457,6 +457,158 @@ function product_input(array $source): array
     return $product;
 }
 
+function voucher_code_input(mixed $raw): string
+{
+    $code = is_string($raw) ? trim($raw) : '';
+    if ($code === '') {
+        return '';
+    }
+    $code = strtoupper($code);
+    if (preg_match('/\A[A-Z0-9]{6,32}\z/', $code) !== 1) {
+        throw new RuntimeException('Kode voucher harus 6-32 karakter berupa huruf atau angka.');
+    }
+    return $code;
+}
+
+function voucher_amount_input(mixed $raw, string $label, bool $allowZero = false): float
+{
+    $value = is_string($raw) || is_int($raw) || is_float($raw) ? trim((string) $raw) : '';
+    if ($value === '' || !is_numeric($value) || !is_finite((float) $value)) {
+        throw new RuntimeException($label . ' harus berupa angka.');
+    }
+    $amount = round((float) $value, 2);
+    if ($allowZero ? $amount < 0 : $amount <= 0) {
+        throw new RuntimeException($allowZero ? $label . ' tidak boleh negatif.' : $label . ' harus lebih dari 0.');
+    }
+    if ($amount > 99999999.99) {
+        throw new RuntimeException($label . ' maksimal Rp 99.999.999,99.');
+    }
+    return $amount;
+}
+
+function voucher_datetime_input(mixed $raw, string $label): ?string
+{
+    $value = is_string($raw) ? trim($raw) : '';
+    if ($value === '') {
+        return null;
+    }
+    $date = DateTimeImmutable::createFromFormat('!Y-m-d\TH:i', $value);
+    $errors = DateTimeImmutable::getLastErrors();
+    if (!$date || ($errors && ($errors['warning_count'] > 0 || $errors['error_count'] > 0))
+        || $date->format('Y-m-d\TH:i') !== $value || (int) $date->format('Y') < 1000) {
+        throw new RuntimeException($label . ' tidak valid.');
+    }
+    return $date->format('Y-m-d H:i:s');
+}
+
+function voucher_input(array $source, int $usedCount = 0): array
+{
+    $code = voucher_code_input(field('code', '', $source));
+    if ($code === '') {
+        throw new RuntimeException('Kode voucher wajib diisi.');
+    }
+    $discountType = field('discount_type', '', $source);
+    if (!in_array($discountType, ['fixed', 'percent'], true)) {
+        throw new RuntimeException('Jenis diskon tidak valid.');
+    }
+    $discountValue = voucher_amount_input(field('discount_value', '', $source), 'Nilai diskon');
+    if ($discountType === 'percent' && $discountValue > 100) {
+        throw new RuntimeException('Diskon persen maksimal 100.');
+    }
+    $maxDiscount = null;
+    if ($discountType === 'percent' && field('max_discount', '', $source) !== '') {
+        $maxDiscount = voucher_amount_input(field('max_discount', '', $source), 'Maksimal diskon');
+    }
+    $minOrderRaw = field('min_order', '', $source);
+    $minOrder = $minOrderRaw === '' ? 0.0 : voucher_amount_input($minOrderRaw, 'Minimal belanja', true);
+    $quota = null;
+    $quotaRaw = field('quota', '', $source);
+    if ($quotaRaw !== '') {
+        if (!ctype_digit($quotaRaw) || (int) $quotaRaw < 1 || (float) $quotaRaw > 4294967295) {
+            throw new RuntimeException('Kuota harus berupa bilangan bulat antara 1 dan 4294967295.');
+        }
+        $quota = (int) $quotaRaw;
+        if ($quota < $usedCount) {
+            throw new RuntimeException('Kuota tidak boleh kurang dari jumlah pemakaian saat ini (' . $usedCount . ').');
+        }
+    }
+    $startsAt = voucher_datetime_input(field('starts_at', '', $source), 'Waktu mulai');
+    $expiresAt = voucher_datetime_input(field('expires_at', '', $source), 'Waktu berakhir');
+    if ($startsAt !== null && $expiresAt !== null && $expiresAt <= $startsAt) {
+        throw new RuntimeException('Waktu berakhir harus setelah waktu mulai.');
+    }
+    return [
+        'code' => $code,
+        'discount_type' => $discountType,
+        'discount_value' => $discountValue,
+        'max_discount' => $maxDiscount,
+        'min_order' => $minOrder,
+        'quota' => $quota,
+        'starts_at' => $startsAt,
+        'expires_at' => $expiresAt,
+        'is_active' => field('is_active', '', $source) === '1' ? 1 : 0,
+    ];
+}
+
+function voucher_discount_for(array $voucher, float $subtotal): float
+{
+    $subtotal = max(0.0, round($subtotal, 2));
+    $value = (float) ($voucher['discount_value'] ?? 0);
+    if (($voucher['discount_type'] ?? '') === 'percent') {
+        $discount = round($subtotal * $value / 100, 2);
+        if (isset($voucher['max_discount']) && $voucher['max_discount'] !== null && $voucher['max_discount'] !== '') {
+            $discount = min($discount, (float) $voucher['max_discount']);
+        }
+    } else {
+        $discount = $value;
+    }
+    return max(0.0, min(round($discount, 2), max(0.0, round($subtotal - 1.00, 2))));
+}
+
+function resolve_voucher(string $code, float $subtotal, bool $lock = false): array
+{
+    $code = voucher_code_input($code);
+    $sql = 'SELECT id, code, discount_type, discount_value, max_discount, min_order, quota, used_count, is_active,
+                   (starts_at IS NOT NULL AND NOW() < starts_at) AS not_started,
+                   (expires_at IS NOT NULL AND NOW() > expires_at) AS expired
+            FROM vouchers WHERE code = ? LIMIT 1' . ($lock ? ' FOR UPDATE' : '');
+    $voucher = row($sql, [$code]);
+    if (!$voucher) {
+        throw new RuntimeException('Kode voucher tidak ditemukan.');
+    }
+    if ((int) $voucher['is_active'] !== 1) {
+        throw new RuntimeException('Voucher tidak aktif.');
+    }
+    if ((int) ($voucher['not_started'] ?? 0) === 1) {
+        throw new RuntimeException('Voucher belum berlaku.');
+    }
+    if ((int) ($voucher['expired'] ?? 0) === 1) {
+        throw new RuntimeException('Voucher sudah kedaluwarsa.');
+    }
+    if ($voucher['quota'] !== null && (int) $voucher['used_count'] >= (int) $voucher['quota']) {
+        throw new RuntimeException('Kuota voucher sudah habis.');
+    }
+    if (round($subtotal, 2) < (float) $voucher['min_order']) {
+        throw new RuntimeException('Minimal belanja untuk voucher ini adalah ' . rupiah($voucher['min_order']) . '.');
+    }
+    $discount = voucher_discount_for($voucher, $subtotal);
+    if ($discount <= 0) {
+        throw new RuntimeException('Voucher tidak memberikan potongan untuk pesanan ini.');
+    }
+    return ['id' => (int) $voucher['id'], 'code' => (string) $voucher['code'], 'discount' => $discount];
+}
+
+function order_subtotal(array $order): float
+{
+    $stored = isset($order['subtotal']) ? (float) $order['subtotal'] : 0.0;
+    return $stored > 0 ? round($stored, 2) : round((float) ($order['Price'] ?? 0), 2);
+}
+
+function order_discount_amount(array $order): float
+{
+    return round(max(0.0, (float) ($order['discount_amount'] ?? 0.0)), 2);
+}
+
 function rating_stats(int $picId, ?int $userId = null): array
 {
     $summary = row('SELECT COUNT(*) AS total, AVG(rating) AS avg_rating FROM ratings WHERE ID_PIC = ?', [$picId]);
@@ -1177,7 +1329,7 @@ function payment_qris_image_url(): string
     return image_url(site_setting('payment_qris_image', ''));
 }
 
-function place_order(?int $userId, int $picId, int $gameId, int $qty, string $email, string $paymentMethod): int
+function place_order(?int $userId, int $picId, int $gameId, int $qty, string $email, string $paymentMethod, string $voucherCode = ''): int
 {
     if ($gameId < 1 || $gameId > 2147483647) {
         throw new RuntimeException('ID Game harus berupa angka antara 1 dan 2147483647.');
@@ -1195,21 +1347,42 @@ function place_order(?int $userId, int $picId, int $gameId, int $qty, string $em
     if ($email !== '' && (!filter_var($email, FILTER_VALIDATE_EMAIL) || text_len($email) > 250)) {
         throw new RuntimeException('Format email tidak valid.');
     }
-    return run_in_transaction(static function () use ($userId, $picId, $gameId, $qty, $email, $paymentMethod): int {
+    $voucherCode = voucher_code_input($voucherCode);
+    return run_in_transaction(static function () use ($userId, $picId, $gameId, $qty, $email, $paymentMethod, $voucherCode): int {
         $product = row('SELECT ID_PIC, Nama, Image_path, Price FROM images WHERE ID_PIC = ? LIMIT 1', [$picId]);
         if (!$product) {
             throw new RuntimeException('Produk tidak ditemukan.');
         }
-        $total = round((float) $product['Price'] * $qty, 2);
-        if ($total > 99999999.99) {
+        $subtotal = round((float) $product['Price'] * $qty, 2);
+        if ($subtotal > 99999999.99) {
             throw new RuntimeException('Total pesanan melebihi batas harga.');
+        }
+        $voucherId = null;
+        $voucherCodeStored = null;
+        $discountAmount = 0.0;
+        if ($voucherCode !== '') {
+            $voucher = resolve_voucher($voucherCode, $subtotal, true);
+            $voucherId = $voucher['id'];
+            $voucherCodeStored = $voucher['code'];
+            $discountAmount = $voucher['discount'];
+            $claimed = exec_sql(
+                'UPDATE vouchers SET used_count = used_count + 1 WHERE id = ? AND is_active = 1 AND (quota IS NULL OR used_count < quota)',
+                [$voucherId]
+            );
+            if ($claimed !== 1) {
+                throw new RuntimeException('Kuota voucher sudah habis.');
+            }
+        }
+        $total = round($subtotal - $discountAmount, 2);
+        if ($discountAmount > 0 && $total < 1.00) {
+            throw new RuntimeException('Total pembayaran minimal Rp 1.');
         }
         $orderId = 0;
         for ($attempt = 1; $attempt <= 3; $attempt++) {
             try {
                 $orderId = exec_sql(
-                    'INSERT INTO topup (ID_PIC, Nama, User_ID, Email, Quantity, Image_path, ID, Price, payment_method, invoice_code, expires_at)
-                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, DATE_ADD(NOW(), INTERVAL 24 HOUR))',
+                    'INSERT INTO topup (ID_PIC, Nama, User_ID, Email, Quantity, Image_path, ID, Price, subtotal, discount_amount, voucher_id, voucher_code, payment_method, invoice_code, expires_at)
+                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, DATE_ADD(NOW(), INTERVAL 24 HOUR))',
                     [
                         $picId,
                         $product['Nama'],
@@ -1219,6 +1392,10 @@ function place_order(?int $userId, int $picId, int $gameId, int $qty, string $em
                         (string) ($product['Image_path'] ?? ''),
                         $userId,
                         number_format($total, 2, '.', ''),
+                        number_format($subtotal, 2, '.', ''),
+                        number_format($discountAmount, 2, '.', ''),
+                        $voucherId,
+                        $voucherCodeStored,
                         $paymentMethod,
                         order_invoice_code(),
                     ]

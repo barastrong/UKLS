@@ -46,7 +46,7 @@ app_nav('catalog');
         </section>
         <?= flash_html() ?>
 
-        <form class="checkout-grid" action="<?= e(url($base . '/checkout/process.php')) ?>" method="post">
+        <form class="checkout-grid" action="<?= e(url($base . '/checkout/process.php')) ?>" method="post" data-checkout-form data-product-id="<?= $id ?>" data-price="<?= e(number_format((float) $product['Price'], 2, '.', '')) ?>" data-voucher-url="<?= e(url('user/checkout/voucher.php')) ?>">
             <?= csrf_field() ?>
             <input type="hidden" name="id_produk" value="<?= $id ?>">
 
@@ -70,6 +70,11 @@ app_nav('catalog');
                         <label for="email">Email<?= $user ? ' (opsional)' : '' ?></label>
                         <input type="email" id="email" name="email" maxlength="250" value="<?= e($user['email'] ?? '') ?>" placeholder="nama@email.com"<?= $user ? '' : ' required' ?>>
                         <small><?= $user ? 'Kosongkan untuk memakai email akun: ' . e($user['email'] !== '' ? $user['email'] : '-') : 'Wajib diisi supaya pesanan tanpa akun bisa dikonfirmasi.' ?></small>
+                    </div>
+                    <div class="field field--full">
+                        <label for="voucher">Kode voucher (opsional)</label>
+                        <input class="voucher-input" type="text" id="voucher" name="voucher" maxlength="32" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-describedby="voucher-help" placeholder="Contoh: HEMAT10">
+                        <small id="voucher-help" class="voucher-help" aria-live="polite">Masukkan kode voucher jika ada. Diskon dihitung otomatis oleh sistem.</small>
                     </div>
                     <div class="field field--full">
                         <span class="label" id="metode-label">Metode pembayaran</span>
@@ -132,15 +137,27 @@ app_nav('catalog');
                             <dd><?= e(rupiah($product['Price'])) ?></dd>
                         </div>
                         <div>
+                            <dt>Jumlah</dt>
+                            <dd id="summary-qty">1 item</dd>
+                        </div>
+                        <div>
                             <dt>ID produk</dt>
                             <dd>#<?= $id ?></dd>
                         </div>
+                        <div>
+                            <dt>Subtotal</dt>
+                            <dd id="summary-subtotal"><?= e(rupiah($product['Price'])) ?></dd>
+                        </div>
+                        <div id="summary-discount-row" hidden>
+                            <dt id="summary-discount-label">Diskon voucher</dt>
+                            <dd id="summary-discount">-</dd>
+                        </div>
                     </dl>
                     <div class="summary-total">
-                        <span>Harga</span>
-                        <strong><?= e(rupiah($product['Price'])) ?></strong>
+                        <span>Total</span>
+                        <strong id="summary-total"><?= e(rupiah($product['Price'])) ?></strong>
                     </div>
-                    <p class="summary-note"><?= e($user !== null ? site_setting('checkout_note', 'Total akhir = harga × jumlah. Pesanan akan tercatat di daftar pesanan akunmu.') : 'Total akhir = harga × jumlah. Pesanan tanpa akun tidak muncul di riwayat; simpan nomor pesanan setelah checkout.') ?></p>
+                    <p class="summary-note"><?= e($user !== null ? site_setting('checkout_note', 'Total akhir dihitung sistem dari harga × jumlah dan voucher yang valid. Pesanan akan tercatat di daftar pesanan akunmu.') : 'Total akhir dihitung sistem dari harga × jumlah dan voucher yang valid. Pesanan tanpa akun tidak muncul di riwayat; simpan nomor pesanan setelah checkout.') ?></p>
                 </div>
             </aside>
         </form>
@@ -162,6 +179,125 @@ app_nav('catalog');
         if (event.target.name === 'metode') sync();
     });
     sync();
+})();
+(() => {
+    const form = document.querySelector('[data-checkout-form]');
+    if (!form) return;
+    const qty = form.querySelector('#qty');
+    const voucher = form.querySelector('#voucher');
+    const help = form.querySelector('#voucher-help');
+    const defaultHelp = help ? help.textContent : '';
+    const qtySummary = form.querySelector('#summary-qty');
+    const subtotalEl = form.querySelector('#summary-subtotal');
+    const totalEl = form.querySelector('#summary-total');
+    const discountRow = form.querySelector('#summary-discount-row');
+    const discountLabel = form.querySelector('#summary-discount-label');
+    const discountEl = form.querySelector('#summary-discount');
+    const price = Number(form.dataset.price) || 0;
+    let timer = null;
+    let sequence = 0;
+    let controller = null;
+
+    const formatRupiah = (value) => 'Rp ' + Math.round(Number(value) || 0).toLocaleString('id-ID');
+    const setHelp = (text, isError) => {
+        if (!help) return;
+        help.textContent = text;
+        help.classList.toggle('is-error', isError);
+    };
+    const setDiscount = (amount, code) => {
+        if (!discountRow || !discountEl || !discountLabel) return;
+        const active = Number(amount) > 0;
+        discountRow.hidden = !active;
+        discountLabel.textContent = active && code ? 'Diskon voucher (' + code + ')' : 'Diskon voucher';
+        discountEl.textContent = active ? '-' + formatRupiah(amount) : '-';
+    };
+    const cancelPending = () => {
+        sequence += 1;
+        if (timer) window.clearTimeout(timer);
+        timer = null;
+        if (controller) controller.abort();
+        controller = null;
+    };
+    const validQty = () => {
+        const count = Number(qty ? qty.value : 0);
+        return Number.isInteger(count) && count >= 1 && count <= 99 ? count : 0;
+    };
+    const updateLocal = () => {
+        const count = validQty();
+        const subtotal = count * price;
+        if (qtySummary) qtySummary.textContent = count + ' item';
+        if (subtotalEl) subtotalEl.textContent = formatRupiah(subtotal);
+        if (totalEl) totalEl.textContent = formatRupiah(subtotal);
+        setDiscount(0, '');
+        return count;
+    };
+    const preview = async () => {
+        const count = validQty();
+        if (count < 1) {
+            setHelp(defaultHelp, false);
+            return;
+        }
+        const code = voucher && voucher.value ? voucher.value.trim() : '';
+        if (code === '') {
+            setHelp(defaultHelp, false);
+            return;
+        }
+        const current = ++sequence;
+        if (controller) controller.abort();
+        controller = new AbortController();
+        setHelp('Memeriksa voucher...', false);
+        try {
+            const body = new URLSearchParams({
+                id_produk: form.dataset.productId || '',
+                jumlah: String(count),
+                voucher: code,
+            });
+            const response = await fetch(form.dataset.voucherUrl, {
+                method: 'POST',
+                headers: {Accept: 'application/json'},
+                body,
+                signal: controller.signal,
+            });
+            const data = await response.json().catch(() => null);
+            if (current !== sequence) return;
+            if (!response.ok || !data || !data.ok) {
+                setDiscount(0, '');
+                if (subtotalEl) subtotalEl.textContent = formatRupiah(count * price);
+                if (totalEl) totalEl.textContent = formatRupiah(count * price);
+                setHelp(data && data.message ? data.message : 'Voucher tidak valid.', true);
+                return;
+            }
+            if (subtotalEl) subtotalEl.textContent = data.subtotal_formatted || formatRupiah(data.subtotal);
+            if (totalEl) totalEl.textContent = data.total_formatted || formatRupiah(data.total);
+            setDiscount(data.discount, data.code);
+            setHelp(defaultHelp, false);
+        } catch (error) {
+            if (error && error.name === 'AbortError') return;
+            if (current !== sequence) return;
+            setDiscount(0, '');
+            if (subtotalEl) subtotalEl.textContent = formatRupiah(count * price);
+            if (totalEl) totalEl.textContent = formatRupiah(count * price);
+            setHelp('Voucher tidak dapat diperiksa saat ini.', true);
+        }
+    };
+    const schedule = () => {
+        cancelPending();
+        const count = updateLocal();
+        if (count < 1) {
+            setHelp(defaultHelp, false);
+            return;
+        }
+        const code = voucher && voucher.value ? voucher.value.trim() : '';
+        if (code === '') {
+            setHelp(defaultHelp, false);
+            return;
+        }
+        timer = window.setTimeout(preview, 350);
+    };
+
+    if (qty) qty.addEventListener('input', schedule);
+    if (voucher) voucher.addEventListener('input', schedule);
+    updateLocal();
 })();
 </script>
 <?php app_foot(); ?>

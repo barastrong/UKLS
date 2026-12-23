@@ -74,6 +74,8 @@ app_nav('orders');
                                 $isGuest = $order['ID'] === null;
                                 $statusKey = order_status_key($order['status'] ?? null);
                                 $actions = order_admin_actions($statusKey);
+                                $voucherCode = trim((string) ($order['voucher_code'] ?? ''));
+                                $discountAmount = order_discount_amount($order);
                                 ?>
                                 <tr>
                                     <td>
@@ -100,7 +102,15 @@ app_nav('orders');
                                     <td class="cell-mono"><?= e($order['User_ID']) ?></td>
                                     <td><?= e($order['Quantity']) ?> item</td>
                                     <td><?= e(payment_method_label($order['payment_method'] ?? null)) ?></td>
-                                    <td class="cell-strong"><?= e(rupiah($order['Price'])) ?></td>
+                                    <td class="cell-strong">
+                                        <?= e(rupiah($order['Price'])) ?>
+                                        <?php if ($discountAmount > 0): ?>
+                                            <span class="order-breakdown">
+                                                <span>Subtotal <?= e(rupiah(order_subtotal($order))) ?></span>
+                                                <span class="order-breakdown__discount">Voucher <?= e($voucherCode !== '' ? $voucherCode : 'diskon') ?> -<?= e(rupiah($discountAmount)) ?></span>
+                                            </span>
+                                        <?php endif; ?>
+                                    </td>
                                     <td>
                                         <div class="order-status">
                                             <span class="badge badge--<?= e($statusKey) ?>"><?= e($statuses[$statusKey]) ?></span>

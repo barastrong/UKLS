@@ -33,6 +33,10 @@ $payLabel = payment_method_label($payKey);
 $payDestination = array_key_exists($payKey, payment_method_base()) ? trim(site_setting('payment_' . $payKey . '_destination', '')) : '';
 $paySteps = payment_steps_for($payKey);
 $payQrisImage = $payKey === 'qris' ? payment_qris_image_url() : '';
+$voucherCode = trim((string) ($order['voucher_code'] ?? ''));
+$discountAmount = order_discount_amount($order);
+$hasVoucher = $voucherCode !== '' || $discountAmount > 0;
+$subtotal = order_subtotal($order);
 
 doc_head('Pesanan berhasil', 'checkout-page', [$style]);
 app_nav('orders');
@@ -94,6 +98,16 @@ app_nav('orders');
                             <dt>Tanggal</dt>
                             <dd><?= e(tgl($order['Tanggal_Pembelian'] ?? null)) ?></dd>
                         </div>
+                        <?php if ($hasVoucher): ?>
+                            <div>
+                                <dt>Subtotal</dt>
+                                <dd><?= e(rupiah($subtotal)) ?></dd>
+                            </div>
+                            <div>
+                                <dt>Diskon voucher<?= $voucherCode !== '' ? ' (' . e($voucherCode) . ')' : '' ?></dt>
+                                <dd>-<?= e(rupiah($discountAmount)) ?></dd>
+                            </div>
+                        <?php endif; ?>
                     </dl>
                     <div class="receipt-total">
                         <span>Total</span>
