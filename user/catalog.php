@@ -30,7 +30,7 @@ app_nav('catalog');
                 <p><?= e(site_setting('catalog_intro', 'Daftar game yang tersedia di UKLS. Buka detail untuk membaca deskripsi, atau langsung isi pesanan.')) ?></p>
             </div>
             <div class="page-head__actions">
-                <span class="catalog-count"><?= count($products) ?> judul tersedia</span>
+                <span class="catalog-count" data-catalog-count aria-live="polite"><?= count($products) ?> judul tersedia</span>
             </div>
         </section>
 
@@ -43,7 +43,32 @@ app_nav('catalog');
                 <?php endif; ?>
             </section>
         <?php else: ?>
-            <section class="game-grid" aria-label="Daftar game">
+            <section class="list-tools list-tools--catalog" data-catalog-tools hidden aria-label="Cari dan filter katalog">
+                <div class="field list-tools__search">
+                    <label for="catalog-search">Cari game</label>
+                    <input id="catalog-search" type="search" placeholder="Cari nama atau deskripsi" data-catalog-search autocomplete="off">
+                </div>
+                <div class="field">
+                    <label for="catalog-rating">Penilaian</label>
+                    <select id="catalog-rating" data-catalog-rating>
+                        <option value="all">Semua penilaian</option>
+                        <option value="rated">Sudah dinilai</option>
+                        <option value="unrated">Belum dinilai</option>
+                        <option value="good">Rating 4.0+</option>
+                    </select>
+                </div>
+                <div class="field">
+                    <label for="catalog-sort">Urutkan</label>
+                    <select id="catalog-sort" data-catalog-sort>
+                        <option value="default">Urutan awal</option>
+                        <option value="price-asc">Harga terendah</option>
+                        <option value="price-desc">Harga tertinggi</option>
+                        <option value="rating-desc">Rating tertinggi</option>
+                        <option value="name-asc">Nama A-Z</option>
+                    </select>
+                </div>
+            </section>
+            <section class="game-grid" data-catalog-grid aria-label="Daftar game">
                 <?php foreach ($products as $product): ?>
                     <?php
                     $id = (int) $product['ID_PIC'];
@@ -51,8 +76,9 @@ app_nav('catalog');
                     $detailUrl = url($base . '/game.php?id=' . $id);
                     $buyUrl = url($base . '/checkout/index.php?id=' . $id);
                     $ratingCount = (int) $product['rating_count'];
+                    $ratingValue = $ratingCount > 0 ? number_format(round((float) $product['avg_rating'], 1), 1, '.', '') : '0';
                     ?>
-                    <article class="game-card">
+                    <article class="game-card" data-catalog-item data-name="<?= e($product['Nama']) ?>" data-desc="<?= e($product['Penjelasan']) ?>" data-price="<?= (int) $product['Price'] ?>" data-rating="<?= e($ratingValue) ?>" data-rating-count="<?= $ratingCount ?>">
                         <a class="game-card__media" href="<?= e($detailUrl) ?>" aria-label="Detail <?= e($product['Nama']) ?>">
                             <?php if ($image !== ''): ?>
                                 <img src="<?= e($image) ?>" alt="Gambar <?= e($product['Nama']) ?>" loading="lazy" width="640" height="400">
@@ -79,6 +105,11 @@ app_nav('catalog');
                         </div>
                     </article>
                 <?php endforeach; ?>
+            </section>
+            <section class="empty-state catalog-empty" data-catalog-empty hidden>
+                <h2>Tidak ada game yang cocok</h2>
+                <p>Coba kata kunci lain atau ubah filter penilaian yang dipilih.</p>
+                <button class="btn" type="button" data-catalog-reset>Reset pencarian</button>
             </section>
         <?php endif; ?>
     </div>

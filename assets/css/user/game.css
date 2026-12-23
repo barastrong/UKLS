@@ -27,6 +27,46 @@
     transform: scale(1.03);
 }
 
+.detail-media__zoom {
+    position: relative;
+    display: block;
+    width: 100%;
+    height: 100%;
+    color: inherit;
+    text-decoration: none;
+    cursor: zoom-in;
+}
+
+.detail-media__zoom:focus-visible {
+    outline: 2px solid var(--ink);
+    outline-offset: -4px;
+}
+
+.detail-media__hint {
+    position: absolute;
+    right: 12px;
+    bottom: 12px;
+    z-index: 2;
+    padding: 6px 10px;
+    border: 1px solid var(--ink);
+    border-radius: var(--radius-sm);
+    background: rgba(255, 255, 255, 0.94);
+    color: var(--ink);
+    font-family: var(--mono);
+    font-size: 0.6875rem;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    line-height: 1.2;
+    text-transform: uppercase;
+    transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.detail-media__zoom:hover .detail-media__hint,
+.detail-media__zoom:focus-visible .detail-media__hint {
+    background: var(--ink);
+    color: var(--primary);
+}
+
 .detail-placeholder {
     display: grid;
     place-items: center;
@@ -309,6 +349,79 @@
 
 .rating-form .btn {
     margin-top: 2px;
+}
+
+.lightbox {
+    width: min(94vw, 1120px);
+    max-width: none;
+    max-height: 92vh;
+    margin: auto;
+    padding: 0;
+    overflow: hidden;
+    border: 1px solid var(--ink);
+    border-radius: var(--radius);
+    background: #0B0D12;
+    color: #FFFFFF;
+    box-shadow: var(--shadow-lg);
+}
+
+.lightbox::backdrop {
+    background: rgba(11, 13, 18, 0.84);
+}
+
+.lightbox__frame {
+    position: relative;
+    margin: 0;
+}
+
+.lightbox__image {
+    display: block;
+    width: 100%;
+    height: auto;
+    max-height: calc(92vh - 64px);
+    object-fit: contain;
+    background: #0B0D12;
+}
+
+.lightbox__caption {
+    margin: 0;
+    padding: 14px 58px 14px 18px;
+    border-top: 1px solid rgba(255, 255, 255, 0.16);
+    color: #FFFFFF;
+    font-size: 0.875rem;
+    font-weight: 500;
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+}
+
+.lightbox__close {
+    position: absolute;
+    top: 12px;
+    right: 12px;
+    z-index: 1;
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    border: 1px solid var(--ink);
+    border-radius: var(--radius-sm);
+    background: var(--primary);
+    color: var(--ink);
+    font-size: 1.5rem;
+    font-weight: 600;
+    line-height: 1;
+    cursor: pointer;
+    transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.lightbox__close:hover {
+    background: #FFFFFF;
+    color: var(--ink);
+}
+
+.lightbox__close:focus-visible {
+    outline: 2px solid #FFFFFF;
+    outline-offset: 2px;
 }
 
 @media (max-width: 900px) {

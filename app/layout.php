@@ -37,6 +37,7 @@ function doc_head(string $title, string $bodyClass = '', array|string $styles = 
             <link rel="stylesheet" href="<?= e(asset_url($style)) ?>">
         <?php endif; ?>
     <?php endforeach; ?>
+    <script src="<?= e(asset_url('assets/js/ui.js')) ?>" defer></script>
 </head>
 <body<?= $bodyClass !== '' ? ' class="' . e($bodyClass) . '"' : '' ?>>
 <?php

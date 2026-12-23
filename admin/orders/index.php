@@ -46,8 +46,24 @@ app_nav('orders');
                 <a class="btn" href="<?= e(url('admin/catalog.php')) ?>">Kembali ke katalog</a>
             </section>
         <?php else: ?>
+            <section class="list-tools" data-table-tools data-table-unit="pesanan" hidden aria-label="Cari dan filter pesanan">
+                <div class="field list-tools__search">
+                    <label for="admin-orders-search">Cari pesanan</label>
+                    <input id="admin-orders-search" type="search" placeholder="Cari invoice, game, atau akun" data-table-search autocomplete="off">
+                </div>
+                <p class="list-tools__count" data-table-count aria-live="polite"><?= count($orders) ?> pesanan</p>
+                <div class="filter-group" role="group" aria-label="Filter status pesanan">
+                    <span class="filter-label">Status</span>
+                    <div class="filter-pills">
+                        <button class="filter-pill is-active" type="button" data-table-status="" aria-pressed="true">Semua</button>
+                        <?php foreach ($statuses as $key => $label): ?>
+                            <button class="filter-pill" type="button" data-table-status="<?= e($key) ?>" aria-pressed="false"><?= e($label) ?></button>
+                        <?php endforeach; ?>
+                    </div>
+                </div>
+            </section>
             <section class="table-card">
-                <div class="table-wrap">
+                <div class="table-wrap" data-table-wrap>
                     <table class="data-table data-table--admin-orders">
                         <thead>
                             <tr>
@@ -76,8 +92,18 @@ app_nav('orders');
                                 $actions = order_admin_actions($statusKey);
                                 $voucherCode = trim((string) ($order['voucher_code'] ?? ''));
                                 $discountAmount = order_discount_amount($order);
+                                $invoiceCode = (string) ($order['invoice_code'] ?? '');
+                                $filterText = implode(' ', [
+                                    '#' . $orderId,
+                                    $invoiceCode,
+                                    $order['Nama'],
+                                    $order['User_ID'],
+                                    $isGuest ? 'Tamu' : $username,
+                                    (string) ($order['Email'] ?? ''),
+                                    $isGuest ? '' : 'ID akun #' . (int) $order['ID'],
+                                ]);
                                 ?>
-                                <tr>
+                                <tr data-table-row data-filter-status="<?= e($statusKey) ?>" data-filter-text="<?= e($filterText) ?>">
                                     <td>
                                         <span class="cell-mono cell-strong">#<?= $orderId ?></span>
                                         <span class="order-date"><?= e(tgl($order['Tanggal_Pembelian'] ?? null)) ?></span>
@@ -145,6 +171,11 @@ app_nav('orders');
                             <?php endforeach; ?>
                         </tbody>
                     </table>
+                </div>
+                <div class="table-empty" data-table-empty hidden>
+                    <strong>Tidak ada pesanan yang cocok</strong>
+                    <p>Coba kata kunci lain atau ubah filter status.</p>
+                    <button class="btn btn--ghost btn--sm" type="button" data-table-reset>Reset filter</button>
                 </div>
                 <p class="table-foot">Status pesanan mengikuti alur pembayaran dan tercatat di riwayat. Menghapus pesanan bersifat permanen dan berlaku untuk semua akun.</p>
             </section>

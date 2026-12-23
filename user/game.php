@@ -50,7 +50,10 @@ app_nav('catalog');
         <section class="detail-hero">
             <div class="detail-media">
                 <?php if ($image !== ''): ?>
-                    <img src="<?= e($image) ?>" alt="Gambar <?= e($product['Nama']) ?>" width="720" height="450">
+                    <a class="detail-media__zoom" href="<?= e($image) ?>" target="_blank" rel="noopener" data-lightbox-trigger data-lightbox-src="<?= e($image) ?>" data-lightbox-alt="Gambar <?= e($product['Nama']) ?>" aria-label="Perbesar gambar <?= e($product['Nama']) ?>" aria-haspopup="dialog">
+                        <img src="<?= e($image) ?>" alt="Gambar <?= e($product['Nama']) ?>" width="720" height="450">
+                        <span class="detail-media__hint" aria-hidden="true">Perbesar</span>
+                    </a>
                 <?php else: ?>
                     <span class="detail-placeholder">Belum ada gambar</span>
                 <?php endif; ?>
@@ -144,4 +147,13 @@ app_nav('catalog');
         </div>
     </div>
 </main>
+<?php if ($image !== ''): ?>
+    <dialog class="lightbox" data-lightbox aria-labelledby="lightbox-caption">
+        <div class="lightbox__frame">
+            <button class="lightbox__close" type="button" data-lightbox-close aria-label="Tutup pratinjau gambar">&times;</button>
+            <img class="lightbox__image" src="<?= e($image) ?>" alt="Gambar <?= e($product['Nama']) ?>" data-lightbox-image>
+            <p class="lightbox__caption" id="lightbox-caption"><?= e($product['Nama']) ?></p>
+        </div>
+    </dialog>
+<?php endif; ?>
 <?php app_foot(); ?>

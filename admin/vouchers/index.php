@@ -51,8 +51,26 @@ app_nav('vouchers');
                 <a class="btn btn--accent" href="<?= e(url('admin/vouchers/create.php')) ?>">Tambah voucher</a>
             </section>
         <?php else: ?>
+            <section class="list-tools" data-table-tools data-table-unit="voucher" hidden aria-label="Cari dan filter voucher">
+                <div class="field list-tools__search">
+                    <label for="admin-vouchers-search">Cari voucher</label>
+                    <input id="admin-vouchers-search" type="search" placeholder="Cari kode atau ID voucher" data-table-search autocomplete="off">
+                </div>
+                <p class="list-tools__count" data-table-count aria-live="polite"><?= count($vouchers) ?> voucher</p>
+                <div class="filter-group" role="group" aria-label="Filter status voucher">
+                    <span class="filter-label">Status</span>
+                    <div class="filter-pills">
+                        <button class="filter-pill is-active" type="button" data-table-status="" aria-pressed="true">Semua</button>
+                        <button class="filter-pill" type="button" data-table-status="aktif" aria-pressed="false">Aktif</button>
+                        <button class="filter-pill" type="button" data-table-status="nonaktif" aria-pressed="false">Nonaktif</button>
+                        <button class="filter-pill" type="button" data-table-status="terjadwal" aria-pressed="false">Terjadwal</button>
+                        <button class="filter-pill" type="button" data-table-status="kedaluwarsa" aria-pressed="false">Kedaluwarsa</button>
+                        <button class="filter-pill" type="button" data-table-status="kuota_habis" aria-pressed="false">Kuota habis</button>
+                    </div>
+                </div>
+            </section>
             <section class="table-card">
-                <div class="table-wrap">
+                <div class="table-wrap" data-table-wrap>
                     <table class="data-table data-table--products">
                         <thead>
                             <tr>
@@ -84,23 +102,29 @@ app_nav('vouchers');
                                     $discountText = rupiah($discountValue);
                                 }
                                 if ((int) $voucher['is_active'] !== 1) {
+                                    $statusKey = 'nonaktif';
                                     $statusClass = 'badge--muted';
                                     $statusLabel = 'Nonaktif';
                                 } elseif ((int) ($voucher['expired'] ?? 0) === 1) {
+                                    $statusKey = 'kedaluwarsa';
                                     $statusClass = 'badge--kedaluwarsa';
                                     $statusLabel = 'Kedaluwarsa';
                                 } elseif ((int) ($voucher['not_started'] ?? 0) === 1) {
+                                    $statusKey = 'terjadwal';
                                     $statusClass = 'badge--pending';
                                     $statusLabel = 'Terjadwal';
                                 } elseif ($quota !== null && $usedCount >= $quota) {
+                                    $statusKey = 'kuota_habis';
                                     $statusClass = 'badge--gagal';
                                     $statusLabel = 'Kuota habis';
                                 } else {
+                                    $statusKey = 'aktif';
                                     $statusClass = 'badge--selesai';
                                     $statusLabel = 'Aktif';
                                 }
+                                $filterText = implode(' ', ['#' . $voucherId, $voucherId, $code, $statusLabel]);
                                 ?>
-                                <tr>
+                                <tr data-table-row data-filter-status="<?= e($statusKey) ?>" data-filter-text="<?= e($filterText) ?>">
                                     <td class="cell-mono">#<?= $voucherId ?></td>
                                     <td>
                                         <span class="cell-mono cell-strong"><?= e($code) ?></span>
@@ -132,6 +156,11 @@ app_nav('vouchers');
                             <?php endforeach; ?>
                         </tbody>
                     </table>
+                </div>
+                <div class="table-empty" data-table-empty hidden>
+                    <strong>Tidak ada voucher yang cocok</strong>
+                    <p>Coba kata kunci lain atau ubah filter status.</p>
+                    <button class="btn btn--ghost btn--sm" type="button" data-table-reset>Reset filter</button>
                 </div>
                 <p class="table-foot">Voucher yang sudah pernah dipakai tidak dapat dihapus agar riwayat pesanan tetap valid. Nonaktifkan voucher tersebut jika tidak ingin dipakai lagi.</p>
             </section>
