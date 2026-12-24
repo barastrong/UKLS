@@ -57,7 +57,7 @@
     padding: 18px 20px;
     border: 1px solid var(--line);
     border-radius: var(--radius);
-    background: #FFFFFF;
+    background: var(--surface);
     box-shadow: var(--shadow);
 }
 
@@ -91,8 +91,8 @@
 }
 
 .report-summary__card--net {
-    border-color: var(--ink);
-    background: var(--ink);
+    border-color: #111827;
+    background: #111827;
 }
 
 .report-summary__card--net .report-summary__label {

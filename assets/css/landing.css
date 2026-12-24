@@ -5,7 +5,7 @@
 .landing-hero {
     padding: clamp(36px, 6vw, 76px) 0 clamp(36px, 5vw, 64px);
     border-bottom: 1px solid var(--line);
-    background: #FFFFFF;
+    background: var(--surface);
 }
 
 .landing-hero__inner {
@@ -24,7 +24,7 @@
     border: 1px solid var(--ink);
     border-radius: var(--radius-sm);
     background: var(--primary);
-    color: var(--ink);
+    color: var(--on-primary);
     font-family: var(--mono);
     font-size: 0.7rem;
     font-weight: 600;
@@ -45,7 +45,7 @@
 .landing-hero__copy > p:not(.landing-kicker) {
     max-width: 54ch;
     margin: 0 0 24px;
-    color: #4B5563;
+    color: var(--ink-soft);
     font-size: 1.02rem;
     line-height: 1.7;
 }
@@ -92,9 +92,9 @@
 
 .landing-ticket {
     padding: clamp(22px, 3vw, 30px);
-    border: 1px solid var(--ink);
+    border: 1px solid #111827;
     border-radius: var(--radius);
-    background: var(--ink);
+    background: #111827;
     color: #FFFFFF;
 }
 
@@ -192,7 +192,7 @@
 .landing-how {
     border-top: 1px solid var(--line);
     border-bottom: 1px solid var(--line);
-    background: #FFFFFF;
+    background: var(--surface);
 }
 
 .landing-steps {
@@ -222,7 +222,7 @@
     border: 1px solid var(--ink);
     border-radius: var(--radius-sm);
     background: var(--primary);
-    color: var(--ink);
+    color: var(--on-primary);
     font-family: var(--mono);
     font-size: 0.72rem;
     font-weight: 600;
@@ -236,7 +236,7 @@
 
 .landing-step p {
     margin: 0;
-    color: #4B5563;
+    color: var(--ink-soft);
     font-size: 0.875rem;
     line-height: 1.65;
 }
@@ -250,7 +250,7 @@
     border: 1px solid var(--ink);
     border-top: 4px solid var(--primary);
     border-radius: var(--radius);
-    background: #FFFFFF;
+    background: var(--surface);
     box-shadow: var(--shadow);
 }
 
@@ -263,7 +263,7 @@
 .landing-guest p:not(.eyebrow) {
     max-width: 62ch;
     margin: 0;
-    color: #4B5563;
+    color: var(--ink-soft);
     font-size: 0.9rem;
     line-height: 1.65;
 }

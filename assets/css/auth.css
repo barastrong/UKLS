@@ -11,16 +11,16 @@
     gap: 40px;
     padding: clamp(32px, 5vw, 64px);
     background: var(--primary);
-    color: var(--ink);
+    color: var(--on-primary);
 }
 
 .brand--light,
 .brand--light:hover {
-    color: var(--ink);
+    color: var(--on-primary);
 }
 
 .brand--light .brand__name {
-    color: var(--ink);
+    color: var(--on-primary);
 }
 
 .brand--light .brand__sub {
@@ -29,7 +29,7 @@
 
 .auth-brand .brand__mark {
     padding: 6px 8px;
-    border-color: var(--ink);
+    border-color: var(--on-primary);
     border-radius: var(--radius-sm);
     background: #FFFFFF;
 }
@@ -47,9 +47,9 @@
     align-items: center;
     margin: 0 0 20px;
     padding: 7px 12px;
-    border: 1px solid var(--ink);
+    border: 1px solid #111827;
     border-radius: var(--radius-sm);
-    background: var(--ink);
+    background: #111827;
     color: var(--primary);
     font-family: var(--mono);
     font-size: 0.7rem;
@@ -61,7 +61,7 @@
 
 .auth-brand h1 {
     margin: 0 0 20px;
-    color: var(--ink);
+    color: var(--on-primary);
     font-size: clamp(2.2rem, 4.6vw, 4rem);
     font-weight: 700;
     line-height: 1.05;
@@ -72,7 +72,7 @@
 .auth-brand__copy {
     max-width: 42ch;
     margin: 0;
-    color: var(--ink);
+    color: var(--on-primary);
     font-size: 1.05rem;
     line-height: 1.65;
 }
@@ -86,7 +86,7 @@
     padding: 20px 0 0;
     list-style: none;
     border-top: 1px solid rgba(17, 24, 39, 0.25);
-    color: var(--ink);
+    color: var(--on-primary);
     font-family: var(--mono);
     font-size: 0.7rem;
     font-weight: 600;
@@ -100,10 +100,10 @@
     align-items: center;
     gap: 8px;
     padding: 7px 11px;
-    border: 1px solid var(--ink);
+    border: 1px solid #111827;
     border-radius: var(--radius-sm);
     background: #FFFFFF;
-    color: var(--ink);
+    color: #111827;
     line-height: 1.25;
 }
 
@@ -113,7 +113,7 @@
     justify-content: center;
     min-width: 0;
     padding: clamp(32px, 5vw, 64px) clamp(20px, 4vw, 48px);
-    background: #FFFFFF;
+    background: var(--surface);
 }
 
 .auth-card {
@@ -130,7 +130,7 @@
 
 .auth-intro {
     margin: 0;
-    color: #4B5563;
+    color: var(--ink-soft);
     font-size: 0.9375rem;
     line-height: 1.65;
 }
@@ -160,7 +160,7 @@
     margin: 22px 0 0;
     padding-top: 18px;
     border-top: 1px solid var(--line);
-    color: #4B5563;
+    color: var(--ink-soft);
     font-size: 0.875rem;
     line-height: 1.6;
 }

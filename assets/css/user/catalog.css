@@ -5,7 +5,7 @@
     border: 1px solid var(--ink);
     border-radius: var(--radius-sm);
     background: var(--primary);
-    color: var(--ink);
+    color: var(--on-primary);
     font-family: var(--mono);
     font-size: 0.72rem;
     font-weight: 600;
@@ -29,7 +29,7 @@
     overflow: hidden;
     border: 1px solid var(--line);
     border-radius: var(--radius);
-    background: #FFFFFF;
+    background: var(--surface);
     box-shadow: var(--shadow);
     transition: transform 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
 }
@@ -85,7 +85,7 @@
     border: 1px solid var(--ink);
     border-radius: var(--radius-sm);
     background: var(--primary);
-    color: var(--ink);
+    color: var(--on-primary);
     font-family: var(--mono);
     font-size: 0.72rem;
     font-weight: 600;

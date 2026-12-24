@@ -16,7 +16,7 @@
     border: 1px solid var(--line);
     border-top: 4px solid var(--primary);
     border-radius: var(--radius);
-    background: #FFFFFF;
+    background: var(--surface);
     box-shadow: var(--shadow);
 }
 
@@ -97,7 +97,7 @@
 }
 
 .summary-total span {
-    color: #4B5563;
+    color: var(--ink-soft);
     font-family: var(--mono);
     font-size: 0.6875rem;
     font-weight: 600;
@@ -140,7 +140,7 @@
 }
 
 .receipt-head .lead {
-    color: #4B5563;
+    color: var(--ink-soft);
     font-size: 0.9375rem;
     line-height: 1.65;
 }
@@ -157,7 +157,7 @@
     border: 1px solid var(--line);
     border-top: 4px solid var(--success);
     border-radius: var(--radius);
-    background: #FFFFFF;
+    background: var(--surface);
     box-shadow: var(--shadow);
 }
 
@@ -261,7 +261,7 @@
 }
 
 .receipt-total span {
-    color: #4B5563;
+    color: var(--ink-soft);
     font-family: var(--mono);
     font-size: 0.6875rem;
     font-weight: 600;
@@ -282,7 +282,7 @@
     padding: clamp(20px, 3vw, 26px);
     border: 1px solid var(--line);
     border-radius: var(--radius);
-    background: #FFFFFF;
+    background: var(--surface);
     box-shadow: var(--shadow);
 }
 
@@ -296,7 +296,7 @@
 
 .receipt-aside p:not(.eyebrow) {
     margin: 0 0 18px;
-    color: #4B5563;
+    color: var(--ink-soft);
     font-size: 0.875rem;
     line-height: 1.65;
 }
@@ -327,7 +327,7 @@
     padding: 10px 12px;
     border: 1px solid var(--line);
     border-radius: var(--radius-sm);
-    background: #FFFFFF;
+    background: var(--surface);
 }
 
 .receipt-destination span {
@@ -365,7 +365,7 @@
     padding: 14px;
     border: 1px solid var(--line);
     border-radius: var(--radius);
-    background: #FFFFFF;
+    background: var(--surface);
     text-align: center;
 }
 
@@ -390,7 +390,7 @@
     border: 1px solid var(--ink);
     border-radius: var(--radius-sm);
     background: var(--primary);
-    color: var(--ink);
+    color: var(--on-primary);
     font-family: var(--display);
     font-size: 0.75rem;
     font-weight: 700;
@@ -405,7 +405,7 @@
     padding: 10px;
     border: 1px solid var(--line);
     border-radius: var(--radius-sm);
-    background: #FFFFFF;
+    background: var(--surface);
     object-fit: contain;
 }
 
@@ -514,9 +514,9 @@
     gap: 10px;
     min-height: 48px;
     padding: 10px 14px;
-    border: 1.5px solid #D1D5DB;
+    border: 1.5px solid var(--line-strong);
     border-radius: var(--radius-sm);
-    background: #FFFFFF;
+    background: var(--surface);
     color: var(--ink);
     font-size: 0.875rem;
     font-weight: 500;
@@ -531,7 +531,7 @@
     flex-shrink: 0;
     border: 1.5px solid #6B7280;
     border-radius: 50%;
-    background: #FFFFFF;
+    background: var(--surface);
 }
 
 .pay-option:hover input:not(:checked) + span {
@@ -542,13 +542,13 @@
 .pay-option input:checked + span {
     border-color: var(--ink);
     background: var(--primary);
-    color: var(--ink);
+    color: var(--on-primary);
     font-weight: 600;
 }
 
 .pay-option input:checked + span::before {
-    border-color: var(--ink);
-    background: var(--ink);
+    border-color: #111827;
+    background: #111827;
     box-shadow: inset 0 0 0 3px var(--primary);
 }
 
@@ -591,7 +591,7 @@
     padding: 10px 12px;
     border: 1px solid var(--line);
     border-radius: var(--radius-sm);
-    background: #FFFFFF;
+    background: var(--surface);
     font-size: 0.8125rem;
 }
 

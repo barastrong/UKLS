@@ -9,7 +9,7 @@
     overflow: hidden;
     border: 1px solid var(--line);
     border-radius: var(--radius);
-    background: #FFFFFF;
+    background: var(--surface);
     box-shadow: var(--shadow);
 }
 
@@ -31,7 +31,7 @@
     border: 1px solid var(--ink);
     border-radius: var(--radius);
     background: var(--primary);
-    color: var(--ink);
+    color: var(--on-primary);
     font-family: var(--display);
     font-size: 1.375rem;
     font-weight: 700;
@@ -40,7 +40,7 @@
 
 .admin-shell .profile-avatar {
     border-color: var(--ink);
-    background: var(--ink);
+    background: #111827;
     color: var(--primary);
 }
 
@@ -55,7 +55,7 @@
 
 .profile-card__top p {
     margin: 0;
-    color: #4B5563;
+    color: var(--ink-soft);
     font-size: 0.8125rem;
     line-height: 1.5;
     overflow-wrap: anywhere;

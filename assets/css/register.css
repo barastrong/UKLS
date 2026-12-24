@@ -39,7 +39,7 @@
     height: 20px;
     padding: 0 5px;
     border-radius: var(--radius-sm);
-    background: var(--ink);
+    background: #111827;
     color: var(--primary);
     font-family: var(--mono);
     font-size: 0.625rem;

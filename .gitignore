@@ -11,6 +11,9 @@ config/config.local.php
 # Runtime uploads
 assets/uploads/
 
+# Runtime cache
+storage/cache/
+
 # OS junk
 Thumbs.db
 Desktop.ini

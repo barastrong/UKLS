@@ -7,14 +7,14 @@ boot();
 $user = $requiredLevel === 'admin' ? require_login('admin') : current_user();
 $style = $style ?? 'assets/css/user/catalog.css';
 
-$products = rows(
+$products = catalog_cache_remember('catalog-products', 60, static fn (): array => rows(
     'SELECT i.ID_PIC, i.Nama, i.Penjelasan, i.Image_path, i.Price,
             COUNT(r.ID) AS rating_count, AVG(r.rating) AS avg_rating
      FROM images i
      LEFT JOIN ratings r ON r.ID_PIC = i.ID_PIC
      GROUP BY i.ID_PIC
      ORDER BY i.ID_PIC ASC'
-);
+));
 
 $base = $user && $user['level'] === 'admin' ? 'admin' : 'user';
 

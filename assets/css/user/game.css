@@ -48,10 +48,10 @@
     bottom: 12px;
     z-index: 2;
     padding: 6px 10px;
-    border: 1px solid var(--ink);
+    border: 1px solid var(--on-primary);
     border-radius: var(--radius-sm);
-    background: rgba(255, 255, 255, 0.94);
-    color: var(--ink);
+    background: var(--primary);
+    color: var(--on-primary);
     font-family: var(--mono);
     font-size: 0.6875rem;
     font-weight: 600;
@@ -63,7 +63,7 @@
 
 .detail-media__zoom:hover .detail-media__hint,
 .detail-media__zoom:focus-visible .detail-media__hint {
-    background: var(--ink);
+    background: #111827;
     color: var(--primary);
 }
 
@@ -118,7 +118,7 @@
     padding: 14px 16px;
     border: 1px solid var(--line);
     border-radius: var(--radius);
-    background: #FFFFFF;
+    background: var(--surface);
 }
 
 .detail-price-row > div:first-child {
@@ -131,7 +131,7 @@
 }
 
 .detail-price-row span {
-    color: #4B5563;
+    color: var(--ink-soft);
     font-family: var(--mono);
     font-size: 0.6875rem;
     font-weight: 600;
@@ -150,7 +150,7 @@
 
 .detail-rating small {
     display: block;
-    color: #4B5563;
+    color: var(--ink-soft);
     font-size: 0.75rem;
     line-height: 1.4;
 }
@@ -178,7 +178,7 @@
     padding: 10px 12px;
     border: 1px solid var(--line);
     border-radius: var(--radius-sm);
-    background: #FFFFFF;
+    background: var(--surface);
     color: var(--ink);
     font-size: 0.84rem;
     font-weight: 600;
@@ -224,7 +224,7 @@
     padding: clamp(20px, 3vw, 28px);
     border: 1px solid var(--line);
     border-radius: var(--radius);
-    background: #FFFFFF;
+    background: var(--surface);
     box-shadow: var(--shadow);
 }
 
@@ -274,7 +274,7 @@
     border: 1px solid var(--line);
     border-top: 4px solid var(--primary);
     border-radius: var(--radius);
-    background: #FFFFFF;
+    background: var(--surface);
     box-shadow: var(--shadow);
 }
 
@@ -298,7 +298,7 @@
 }
 
 .rating-summary span {
-    color: #4B5563;
+    color: var(--ink-soft);
     font-size: 0.9375rem;
     font-weight: 500;
 }
@@ -348,9 +348,9 @@
     display: grid;
     place-items: center;
     min-height: 44px;
-    border: 1.5px solid #D1D5DB;
+    border: 1.5px solid var(--line-strong);
     border-radius: var(--radius-sm);
-    background: #FFFFFF;
+    background: var(--surface);
     color: var(--ink);
     font-size: 0.9375rem;
     font-weight: 600;
@@ -366,7 +366,7 @@
 .rating-option input:checked + span {
     border-color: var(--ink);
     background: var(--primary);
-    color: var(--ink);
+    color: var(--on-primary);
 }
 
 .rating-option input:focus-visible + span {
@@ -381,7 +381,7 @@
 
 .rating-mine {
     margin: 0;
-    color: #4B5563;
+    color: var(--ink-soft);
     font-size: 0.8125rem;
     line-height: 1.5;
 }
@@ -402,7 +402,7 @@
     margin: auto;
     padding: 0;
     overflow: hidden;
-    border: 1px solid var(--ink);
+    border: 1px solid var(--on-primary);
     border-radius: var(--radius);
     background: #0B0D12;
     color: #FFFFFF;
@@ -447,10 +447,10 @@
     place-items: center;
     width: 44px;
     height: 44px;
-    border: 1px solid var(--ink);
+    border: 1px solid #111827;
     border-radius: var(--radius-sm);
     background: var(--primary);
-    color: var(--ink);
+    color: var(--on-primary);
     font-size: 1.5rem;
     font-weight: 600;
     line-height: 1;
@@ -460,7 +460,7 @@
 
 .lightbox__close:hover {
     background: #FFFFFF;
-    color: var(--ink);
+    color: #111827;
 }
 
 .lightbox__close:focus-visible {

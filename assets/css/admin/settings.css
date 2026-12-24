@@ -52,7 +52,7 @@
     padding: 0 12px;
     border: 1px solid var(--line-strong);
     border-radius: var(--radius-sm);
-    background: #FFFFFF;
+    background: var(--surface);
     color: var(--ink);
     font-family: var(--mono);
     font-size: 0.72rem;
@@ -65,6 +65,7 @@
 .pay-toggle:has(input:checked) {
     border-color: var(--ink);
     background: var(--primary);
+    color: var(--on-primary);
 }
 
 .pay-toggle:has(input:focus-visible) {
@@ -95,7 +96,7 @@
     padding: 10px;
     border: 1px solid var(--line);
     border-radius: var(--radius-sm);
-    background: #FFFFFF;
+    background: var(--surface);
 }
 
 .qr-preview img {
@@ -134,7 +135,7 @@
     padding: 12px 16px;
     border: 1px solid var(--ink);
     border-radius: var(--radius);
-    background: #FFFFFF;
+    background: var(--surface);
     box-shadow: 0 8px 24px rgba(17, 24, 39, 0.14);
 }
 

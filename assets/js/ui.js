@@ -1,4 +1,83 @@
 (() => {
+    const root = document.documentElement;
+    const themeToggle = document.querySelector('[data-theme-toggle]');
+    if (themeToggle) {
+        const syncTheme = () => {
+            const dark = root.dataset.theme === 'dark';
+            const label = dark ? 'Aktifkan mode terang' : 'Aktifkan mode gelap';
+            themeToggle.setAttribute('aria-label', label);
+            themeToggle.title = label;
+        };
+        themeToggle.hidden = false;
+        syncTheme();
+        themeToggle.addEventListener('click', () => {
+            root.dataset.theme = root.dataset.theme === 'dark' ? 'light' : 'dark';
+            try {
+                localStorage.setItem('ukls-theme', root.dataset.theme);
+            } catch (error) {}
+            syncTheme();
+        });
+    }
+
+    const manifest = document.querySelector('link[rel="manifest"]');
+    if (manifest && 'serviceWorker' in navigator) {
+        const hadController = Boolean(navigator.serviceWorker.controller);
+        let refreshing = false;
+        navigator.serviceWorker.addEventListener('controllerchange', () => {
+            if (!hadController || refreshing) return;
+            refreshing = true;
+            location.reload();
+        });
+        window.addEventListener('load', () => {
+            navigator.serviceWorker.register(new URL('sw.js', manifest.href)).catch(() => {});
+        });
+    }
+
+    if (document.body) {
+        const loader = document.createElement('div');
+        loader.className = 'pager-loader';
+        loader.setAttribute('aria-hidden', 'true');
+        loader.innerHTML = '<span class="pager-loader__bar"></span>'
+            + '<div class="pager-loader__inner">'
+            + '<span class="pager-loader__line pager-loader__line--title" style="--w: 34%"></span>'
+            + '<span class="pager-loader__line" style="--w: 58%"></span>'
+            + '<div class="pager-loader__grid">'
+            + '<span class="pager-loader__card"></span>'
+            + '<span class="pager-loader__card"></span>'
+            + '<span class="pager-loader__card"></span>'
+            + '</div></div>';
+        document.body.appendChild(loader);
+        const startLoading = () => document.body.classList.add('is-loading');
+        document.addEventListener('click', (event) => {
+            const link = event.target instanceof Element ? event.target.closest('a[href]') : null;
+            if (!link || event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+            if ((link.target && link.target !== '_self') || link.hasAttribute('download')) return;
+            const href = link.getAttribute('href') || '';
+            if (href === '' || href.startsWith('#') || /^(?:javascript|mailto|tel):/i.test(href)) return;
+            const target = new URL(link.href, location.href);
+            if (target.origin !== location.origin || target.href === location.href) return;
+            startLoading();
+        });
+        document.addEventListener('submit', (event) => {
+            const form = event.target;
+            if (event.defaultPrevented || !(form instanceof HTMLFormElement)) return;
+            if ((form.getAttribute('method') || 'get').toLowerCase() === 'dialog') return;
+            if (form.target && form.target !== '_self') return;
+            startLoading();
+        });
+        window.addEventListener('pageshow', () => document.body.classList.remove('is-loading'));
+    }
+
+    document.querySelectorAll('.data-table').forEach((table) => {
+        const headers = Array.from(table.tHead?.rows[0]?.cells || []).map((cell) => cell.textContent.trim());
+        if (headers.length === 0) return;
+        table.querySelectorAll('tbody tr').forEach((row) => {
+            Array.from(row.cells).forEach((cell, index) => {
+                if (cell.colSpan === 1 && headers[index]) cell.dataset.label = headers[index];
+            });
+        });
+    });
+
     const normalize = (value) => String(value ?? '')
         .normalize('NFKD')
         .replace(/[\u0300-\u036f]/g, '')

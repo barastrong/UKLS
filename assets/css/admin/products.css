@@ -12,7 +12,7 @@
     padding: 7px 12px;
     border: 1px solid var(--line);
     border-radius: var(--radius-sm);
-    background: #FFFFFF;
+    background: var(--surface);
     color: var(--muted);
     font-family: var(--mono);
     font-size: 0.6875rem;

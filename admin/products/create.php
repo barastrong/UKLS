@@ -57,6 +57,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
             }
             save_product_configuration($newProductId, $config);
         });
+        catalog_cache_forget();
         flash('Produk berhasil ditambahkan.');
         redirect('admin/products/index.php');
     } catch (RuntimeException|mysqli_sql_exception $exception) {

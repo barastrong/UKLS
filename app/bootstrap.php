@@ -32,6 +32,37 @@ function db(): mysqli
     return $connection;
 }
 
+function catalog_cache_remember(string $key, int $ttl, callable $resolver): array
+{
+    $path = dirname(__DIR__) . '/storage/cache/' . preg_replace('/[^a-z0-9_-]/i', '', $key) . '.json';
+    $raw = @file_get_contents($path);
+    if ($raw !== false) {
+        $cached = json_decode($raw, true);
+        if (is_array($cached)
+            && (int) ($cached['expires_at'] ?? 0) > time()
+            && is_array($cached['data'] ?? null)) {
+            return $cached['data'];
+        }
+    }
+    $data = $resolver();
+    $dir = dirname($path);
+    if (is_dir($dir) || @mkdir($dir, 0755, true)) {
+        @file_put_contents(
+            $path,
+            json_encode(['expires_at' => time() + $ttl, 'data' => $data], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE),
+            LOCK_EX
+        );
+    }
+    return $data;
+}
+
+function catalog_cache_forget(): void
+{
+    foreach (glob(dirname(__DIR__) . '/storage/cache/catalog-*.json') ?: [] as $file) {
+        @unlink($file);
+    }
+}
+
 function boot(): void
 {
     if (session_status() === PHP_SESSION_ACTIVE) {
@@ -766,9 +797,10 @@ function save_product_configuration(int $productId, array $config): void
             }
         }
         if ($minimum !== null) {
-            exec_sql('UPDATE images SET Price = ? WHERE ID_PIC = ?', [number_format($minimum, 2, '.', ''), $productId]);
+            exec_sql(                'UPDATE images SET Price = ? WHERE ID_PIC = ?', [number_format($minimum, 2, '.', ''), $productId]);
         }
     });
+    catalog_cache_forget();
 }
 
 function product_order_account_data(int $productId, array $values, ?int &$gameId): array
@@ -1104,6 +1136,7 @@ function save_rating(int $picId, int $userId, int $rating): void
         'INSERT INTO ratings (ID_PIC, ID, rating) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE rating = VALUES(rating)',
         [$picId, $userId, $rating]
     );
+    catalog_cache_forget();
 }
 
 function order_statuses(): array

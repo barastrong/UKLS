@@ -20,6 +20,7 @@ if (!$product) {
 
 try {
     exec_sql('DELETE FROM images WHERE ID_PIC = ?', [$productId]);
+    catalog_cache_forget();
     delete_upload((string) ($product['Image_path'] ?? ''));
     flash('Produk berhasil dihapus.');
 } catch (mysqli_sql_exception $exception) {

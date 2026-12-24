@@ -70,6 +70,7 @@ try {
         }
         save_product_configuration($productId, $config);
     });
+    catalog_cache_forget();
     if ($newImage !== '') {
         delete_upload((string) ($existing['Image_path'] ?? ''));
     }
