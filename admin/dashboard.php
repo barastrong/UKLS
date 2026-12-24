@@ -406,7 +406,7 @@ app_nav('dashboard');
                     </div>
                 <?php else: ?>
                     <div class="table-wrap">
-                        <table class="data-table dash-orders">
+                        <table class="data-table dash-orders" data-table-unit="pesanan">
                             <thead>
                                 <tr>
                                     <th>Pesanan</th>

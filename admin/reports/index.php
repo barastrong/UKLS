@@ -154,7 +154,7 @@ app_nav('reports');
                 </div>
             <?php else: ?>
                 <div class="table-wrap">
-                    <table class="data-table data-table--reports">
+                    <table class="data-table data-table--reports" data-server-pagination>
                         <thead>
                             <tr>
                                 <th>Pesanan</th>

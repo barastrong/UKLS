@@ -48,7 +48,7 @@ app_nav('products');
         <?php else: ?>
             <section class="table-card">
                 <div class="table-wrap">
-                    <table class="data-table data-table--products">
+                    <table class="data-table data-table--products" data-table-unit="produk">
                         <thead>
                             <tr>
                                 <th>ID</th>

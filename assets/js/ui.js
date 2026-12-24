@@ -189,6 +189,55 @@
         dialog.addEventListener('close', () => trigger.focus());
     });
 
+    const createPager = (table, wrap, unit) => {
+        const card = table.closest('.table-card') || wrap.parentElement || wrap;
+        const nav = document.createElement('nav');
+        nav.className = 'table-pagination';
+        nav.hidden = true;
+        nav.setAttribute('aria-label', 'Navigasi halaman tabel');
+
+        const prev = document.createElement('button');
+        prev.type = 'button';
+        prev.className = 'btn btn--ghost btn--sm';
+        prev.textContent = 'Sebelumnya';
+
+        const next = document.createElement('button');
+        next.type = 'button';
+        next.className = 'btn btn--ghost btn--sm';
+        next.textContent = 'Berikutnya';
+
+        const status = document.createElement('span');
+        status.className = 'table-pagination__status';
+        status.setAttribute('aria-live', 'polite');
+        nav.append(prev, status, next);
+
+        const foot = card.querySelector(':scope > .table-foot');
+        if (foot) card.insertBefore(nav, foot);
+        else card.appendChild(nav);
+
+        let handler = null;
+        prev.addEventListener('click', () => {
+            if (handler) handler(-1);
+        });
+        next.addEventListener('click', () => {
+            if (handler) handler(1);
+        });
+
+        return {
+            onChange(callback) {
+                handler = callback;
+            },
+            render({ page, totalPages, start, end, total }) {
+                nav.hidden = total === 0;
+                prev.disabled = page <= 1;
+                next.disabled = page >= totalPages;
+                status.textContent = total === 0
+                    ? ''
+                    : `Halaman ${page} dari ${totalPages} · ${start + 1}–${end} dari ${total} ${unit}`;
+            }
+        };
+    };
+
     document.querySelectorAll('[data-table-tools]').forEach((tools) => {
         const scope = tools.closest('main') || document;
         const search = tools.querySelector('[data-table-search]');
@@ -198,39 +247,59 @@
 
         const rows = Array.from(table.querySelectorAll('tbody tr[data-table-row]'));
         if (rows.length === 0) return;
+        table.dataset.paginationReady = '1';
 
         const buttons = Array.from(tools.querySelectorAll('[data-table-status]'));
         const count = tools.querySelector('[data-table-count]');
         const empty = scope.querySelector('[data-table-empty]');
-        const total = rows.length;
         const unit = tools.dataset.tableUnit || 'data';
+        const pageSize = Math.max(1, Number(table.dataset.pageSize) || 10);
+        const pager = createPager(table, wrap, unit);
         const entries = rows.map((row) => ({
             row,
             text: normalize(row.dataset.filterText || row.textContent),
             status: row.dataset.filterStatus || ''
         }));
         let activeStatus = '';
+        let page = 1;
+        let matched = [];
+        let totalPages = 1;
 
-        const apply = () => {
+        const apply = (resetPage = false) => {
+            if (resetPage) page = 1;
             const query = normalize(search.value);
-            let visible = 0;
+            matched = entries.filter((entry) => (activeStatus === '' || entry.status === activeStatus)
+                && (query === '' || entry.text.includes(query)));
+            totalPages = Math.max(1, Math.ceil(matched.length / pageSize));
+            page = Math.min(page, totalPages);
+            const start = (page - 1) * pageSize;
+            const end = Math.min(start + pageSize, matched.length);
+            const visibleRows = new Set(matched.slice(start, end).map((entry) => entry.row));
 
             entries.forEach((entry) => {
-                const show = (activeStatus === '' || entry.status === activeStatus)
-                    && (query === '' || entry.text.includes(query));
-                entry.row.hidden = !show;
-                if (show) visible++;
+                entry.row.hidden = !visibleRows.has(entry.row);
             });
 
-            if (wrap) wrap.hidden = visible === 0;
-            if (empty) empty.hidden = visible !== 0;
+            if (wrap) wrap.hidden = matched.length === 0;
+            if (empty) empty.hidden = matched.length !== 0;
             if (count) {
-                const filtered = query !== '' || activeStatus !== '';
-                count.textContent = filtered
-                    ? `Menampilkan ${visible} dari ${total} ${unit}`
-                    : `${total} ${unit}`;
+                count.textContent = matched.length === 0
+                    ? `0 ${unit}`
+                    : `Menampilkan ${start + 1}–${end} dari ${matched.length} ${unit}`;
             }
+            pager.render({
+                page,
+                totalPages,
+                start,
+                end,
+                total: matched.length
+            });
         };
+
+        pager.onChange((direction) => {
+            page = Math.min(totalPages, Math.max(1, page + direction));
+            apply();
+        });
 
         const selectStatus = (value) => {
             activeStatus = value;
@@ -239,13 +308,13 @@
                 button.classList.toggle('is-active', active);
                 button.setAttribute('aria-pressed', active ? 'true' : 'false');
             });
-            apply();
+            apply(true);
         };
 
         buttons.forEach((button) => {
             button.addEventListener('click', () => selectStatus(button.dataset.tableStatus || ''));
         });
-        search.addEventListener('input', apply);
+        search.addEventListener('input', () => apply(true));
         scope.querySelectorAll('[data-table-reset]').forEach((button) => {
             button.addEventListener('click', () => {
                 search.value = '';
@@ -255,6 +324,42 @@
         });
 
         tools.hidden = false;
+        apply(true);
+    });
+
+    document.querySelectorAll('.data-table').forEach((table) => {
+        if (table.dataset.paginationReady === '1' || table.hasAttribute('data-server-pagination')) return;
+        const wrap = table.closest('[data-table-wrap]') || table.closest('.table-wrap');
+        if (!wrap) return;
+        const rows = Array.from(table.querySelectorAll('tbody tr'));
+        if (rows.length === 0) return;
+
+        const unit = table.dataset.tableUnit || 'data';
+        const pageSize = Math.max(1, Number(table.dataset.pageSize) || 10);
+        const pager = createPager(table, wrap, unit);
+        let page = 1;
+
+        const apply = () => {
+            const totalPages = Math.max(1, Math.ceil(rows.length / pageSize));
+            page = Math.min(page, totalPages);
+            const start = (page - 1) * pageSize;
+            const end = Math.min(start + pageSize, rows.length);
+            rows.forEach((row, index) => {
+                row.hidden = index < start || index >= end;
+            });
+            pager.render({
+                page,
+                totalPages,
+                start,
+                end,
+                total: rows.length
+            });
+        };
+
+        pager.onChange((direction) => {
+            page = Math.min(Math.max(1, Math.ceil(rows.length / pageSize)), Math.max(1, page + direction));
+            apply();
+        });
         apply();
     });
 })();

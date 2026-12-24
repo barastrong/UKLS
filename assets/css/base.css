@@ -1616,6 +1616,35 @@ h4 {
     flex-wrap: nowrap;
 }
 
+.table-pagination {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    padding: 14px 16px;
+    border-top: 1px solid var(--line);
+}
+
+.table-pagination[hidden] {
+    display: none;
+}
+
+.table-pagination__status {
+    flex: 1;
+    color: var(--muted);
+    font-family: var(--mono);
+    font-size: 0.74rem;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.4;
+    text-align: center;
+}
+
+.table-pagination .btn:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+}
+
 .table-foot {
     margin: 0;
     padding: 12px 16px;
@@ -1862,6 +1891,12 @@ body.admin-shell {
 }
 
 @media (max-width: 520px) {
+    .table-pagination__status {
+        order: -1;
+        flex-basis: 100%;
+        text-align: left;
+    }
+
     .site-nav {
         flex-wrap: wrap;
         justify-content: flex-start;
