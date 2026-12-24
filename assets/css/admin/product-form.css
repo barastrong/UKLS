@@ -58,3 +58,104 @@
 .product-form .form-aside .form-hint {
     margin: 0;
 }
+
+.config-section__head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 16px;
+}
+
+.config-section__head p {
+    margin: 6px 0 0;
+    color: var(--muted);
+    font-size: 0.85rem;
+    line-height: 1.5;
+}
+
+.config-section__head code {
+    font-family: var(--mono);
+    font-size: 0.82em;
+    color: var(--ink);
+}
+
+.config-list {
+    display: grid;
+    gap: 10px;
+}
+
+.config-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) auto auto;
+    gap: 10px;
+    align-items: end;
+    padding: 12px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    background: var(--panel-2);
+}
+
+.config-row--field {
+    grid-template-columns: minmax(0, 0.8fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) auto auto;
+}
+
+.config-row .field {
+    margin: 0;
+}
+
+.config-check {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    justify-content: flex-end;
+}
+
+.config-check .config-label {
+    font-size: 0.78rem;
+    color: var(--muted);
+    font-weight: 600;
+}
+
+.config-check input[type='checkbox'] {
+    width: auto;
+    min-height: 0;
+    padding: 0;
+    accent-color: var(--ink);
+}
+
+.check-inline {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 42px;
+    white-space: nowrap;
+    color: var(--ink);
+    font-size: 0.86rem;
+    font-weight: 500;
+}
+
+.config-remove {
+    margin-bottom: 1px;
+}
+
+@media (max-width: 960px) {
+    .config-row,
+    .config-row--field {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .config-remove {
+        justify-self: start;
+    }
+}
+
+@media (max-width: 560px) {
+    .config-section__head {
+        flex-direction: column;
+    }
+
+    .config-row,
+    .config-row--field {
+        grid-template-columns: 1fr;
+    }
+}

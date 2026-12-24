@@ -23,6 +23,7 @@ if (!$product) {
     redirect($base . '/catalog.php');
 }
 
+$variants = product_variants($id, true);
 $stats = rating_stats($id, $user !== null ? (int) $user['id'] : null);
 $sections = [];
 foreach ([['display', 'Penjelasan2'], ['display2', 'Penjelasan3'], ['display3', 'Penjelasan4']] as [$labelKey, $textKey]) {
@@ -35,7 +36,7 @@ foreach ([['display', 'Penjelasan2'], ['display2', 'Penjelasan3'], ['display3', 
 
 $image = image_url($product['Image_path'] ?? '');
 $detailUrl = url($base . '/game.php?id=' . $id);
-$buyUrl = url($base . '/checkout/index.php?id=' . $id);
+$buyUrl = url($base . '/checkout/index.php?id=' . $id . ($variants !== [] ? '&variant_id=' . (int) $variants[0]['id'] : ''));
 $catalogUrl = url($base . '/catalog.php');
 $ratingAction = url($base . '/rating/process.php');
 
@@ -79,6 +80,19 @@ app_nav('catalog');
                         <?php endif; ?>
                     </div>
                 </div>
+                <?php if (!$isAdmin && $variants !== []): ?>
+                    <div class="detail-variants">
+                        <p class="eyebrow">Pilihan paket</p>
+                        <div class="variant-list">
+                            <?php foreach ($variants as $variant): ?>
+                                <a class="variant-card" href="<?= e(url($base . '/checkout/index.php?id=' . $id . '&variant_id=' . (int) $variant['id'])) ?>">
+                                    <span><?= e($variant['name']) ?></span>
+                                    <strong><?= e(rupiah($variant['price'])) ?></strong>
+                                </a>
+                            <?php endforeach; ?>
+                        </div>
+                    </div>
+                <?php endif; ?>
                 <div class="detail-actions">
                     <?php if (!$isAdmin): ?>
                         <a class="btn" href="<?= e($buyUrl) ?>">Top up sekarang</a>

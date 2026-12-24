@@ -30,6 +30,13 @@ $product = [
     'price' => (string) $data['Price'],
 ];
 $currentImage = image_url($data['Image_path'] ?? '');
+$preview = product_configuration_preview([], $productId);
+$variants = $preview['variants'];
+$accountFields = $preview['account_fields'];
+if ($variants === []) {
+    $variants = product_configuration_default_variants();
+    $variants[0]['price'] = (string) $data['Price'];
+}
 
 doc_head('Edit produk', '', [$style]);
 app_nav('products');

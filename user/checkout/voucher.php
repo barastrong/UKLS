@@ -30,7 +30,22 @@ try {
         $respond(422, ['ok' => false, 'message' => 'Jumlah pembelian harus antara 1 dan 99.']);
     }
     $qty = (int) $qtyRaw;
-    $subtotal = round((float) $product['Price'] * $qty, 2);
+    $variantRaw = field('variant_id', '', $source);
+    $variant = null;
+    if ($variantRaw !== '') {
+        if (!ctype_digit($variantRaw) || (int) $variantRaw < 1) {
+            $respond(422, ['ok' => false, 'message' => 'Varian tidak ditemukan atau tidak aktif.']);
+        }
+        $variant = product_variant_find($productId, (int) $variantRaw, true);
+        if (!$variant) {
+            $respond(422, ['ok' => false, 'message' => 'Varian tidak ditemukan atau tidak aktif.']);
+        }
+    } else {
+        $cheapest = row('SELECT id, price FROM product_variants WHERE product_id = ? AND is_active = 1 ORDER BY price ASC, id ASC LIMIT 1', [$productId]);
+        $variant = $cheapest ?: null;
+    }
+    $unitPrice = $variant ? (float) $variant['price'] : (float) $product['Price'];
+    $subtotal = round($unitPrice * $qty, 2);
     if ($subtotal > 99999999.99) {
         $respond(422, ['ok' => false, 'message' => 'Total pesanan melebihi batas harga.']);
     }

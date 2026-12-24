@@ -43,6 +43,9 @@ $voucherCode = trim((string) ($order['voucher_code'] ?? ''));
 $discountAmount = order_discount_amount($order);
 $hasVoucher = $voucherCode !== '' || $discountAmount > 0;
 $subtotal = order_subtotal($order);
+$accountData = order_account_data($order);
+$showTimeline = $user === null || ($user['level'] ?? '') !== 'admin';
+$history = $showTimeline ? order_history($orderId) : [];
 
 doc_head('Struk #' . $orderId, 'receipt-page', [$style]);
 app_nav('orders');
@@ -101,7 +104,7 @@ app_nav('orders');
                     <div class="paper-item__body">
                         <span>Game</span>
                         <strong><?= e($order['Nama']) ?></strong>
-                        <small>ID Game <?= e($order['User_ID']) ?></small>
+                        <small>Paket <?= e(order_variant_label($order)) ?> &middot; ID Game <?= e($order['User_ID']) ?></small>
                     </div>
                     <div class="paper-item__qty">
                         <span>Jumlah</span>
@@ -119,6 +122,13 @@ app_nav('orders');
                             <dd>-<?= e(rupiah($discountAmount)) ?></dd>
                         </div>
                     <?php endif; ?>
+                    <?php foreach ($accountData as $account): ?>
+                        <?php if ($account['key'] === 'game_id' || $account['key'] === '') { continue; } ?>
+                        <div>
+                            <dt><?= e($account['label']) ?></dt>
+                            <dd><?= e($account['value']) ?></dd>
+                        </div>
+                    <?php endforeach; ?>
                     <div>
                         <dt>Metode pembayaran</dt>
                         <dd><?= e(payment_method_label($order['payment_method'] ?? null)) ?></dd>
@@ -150,6 +160,9 @@ app_nav('orders');
                 <small>Simpan struk ini sebagai bukti pesanan. Status dapat berubah setelah diproses admin.</small>
             </footer>
         </article>
+        <?php if ($showTimeline): ?>
+            <?php render_order_timeline($history); ?>
+        <?php endif; ?>
         <?php render_order_proof_panel($order, $user, $user !== null && $user['level'] === 'admin'); ?>
     </div>
 </main>

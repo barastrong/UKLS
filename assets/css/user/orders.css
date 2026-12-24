@@ -88,6 +88,63 @@
     color: var(--ink-soft);
 }
 
+.order-history {
+    margin-top: 8px;
+    max-width: 320px;
+}
+
+.order-history summary {
+    display: inline-flex;
+    align-items: center;
+    min-height: 32px;
+    color: var(--ink);
+    font-size: 0.78rem;
+    font-weight: 600;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    cursor: pointer;
+}
+
+.order-history__body {
+    margin-top: 6px;
+}
+
+.order-history .order-timeline {
+    margin-top: 8px;
+    padding: 10px;
+    background: var(--bg);
+    box-shadow: none;
+}
+
+.order-account {
+    display: grid;
+    gap: 4px;
+    margin: 0 0 8px;
+    padding: 8px 10px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    background: #FFFFFF;
+    font-size: 0.78rem;
+}
+
+.order-account > div {
+    display: flex;
+    gap: 8px;
+    justify-content: space-between;
+}
+
+.order-account dt {
+    color: var(--muted);
+}
+
+.order-account dd {
+    margin: 0;
+    color: var(--ink);
+    font-weight: 500;
+    overflow-wrap: anywhere;
+    text-align: right;
+}
+
 .order-actions {
     display: flex;
     align-items: center;

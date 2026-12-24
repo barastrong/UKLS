@@ -1,0 +1,227 @@
+.report-filters {
+    margin-bottom: 20px;
+}
+
+.report-filters__head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
+    margin-bottom: 18px;
+}
+
+.report-filters__head h2 {
+    margin: 0 0 4px;
+    font-size: 1.1rem;
+    line-height: 1.35;
+}
+
+.report-filters__head p {
+    margin: 0;
+    font-size: 0.84rem;
+    line-height: 1.5;
+}
+
+.report-filter-form {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    align-items: end;
+    gap: 14px;
+}
+
+.report-filter-form__query {
+    grid-column: span 2;
+}
+
+.report-filter-form__actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    min-width: 0;
+}
+
+.report-filter-form__actions .btn {
+    flex: 1 1 auto;
+}
+
+.report-summary {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 14px;
+    margin-bottom: 20px;
+}
+
+.report-summary__card {
+    padding: 18px 20px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    background: #FFFFFF;
+    box-shadow: var(--shadow);
+}
+
+.report-summary__label {
+    display: block;
+    color: var(--muted);
+    font-family: var(--mono);
+    font-size: 0.68rem;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+}
+
+.report-summary__card strong {
+    display: block;
+    margin: 6px 0 2px;
+    color: var(--ink);
+    font-size: clamp(1.3rem, 2.1vw, 1.75rem);
+    font-weight: 600;
+    line-height: 1.25;
+    letter-spacing: -0.02em;
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+}
+
+.report-summary__card small {
+    display: block;
+    color: var(--muted);
+    font-size: 0.75rem;
+    line-height: 1.45;
+}
+
+.report-summary__card--net {
+    border-color: var(--ink);
+    background: var(--ink);
+}
+
+.report-summary__card--net .report-summary__label {
+    color: var(--primary);
+}
+
+.report-summary__card--net strong {
+    color: #FFFFFF;
+}
+
+.report-summary__card--net small {
+    color: #D1D5DB;
+}
+
+.report-table-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
+    padding: 20px 24px;
+    border-bottom: 1px solid var(--line);
+}
+
+.report-table-head h2 {
+    margin: 0 0 4px;
+    color: var(--ink);
+    font-size: 1.05rem;
+    font-weight: 600;
+    line-height: 1.35;
+}
+
+.report-table-head p {
+    margin: 0;
+    color: var(--muted);
+    font-size: 0.84rem;
+    line-height: 1.5;
+}
+
+.data-table--reports {
+    min-width: 1180px;
+}
+
+.report-product {
+    display: block;
+    color: var(--ink);
+    font-size: 0.875rem;
+    font-weight: 600;
+    line-height: 1.35;
+    overflow-wrap: anywhere;
+}
+
+.report-sub {
+    display: block;
+    margin-top: 3px;
+    color: var(--muted);
+    font-family: var(--mono);
+    font-size: 0.72rem;
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+}
+
+.report-sub--discount {
+    color: var(--danger-dark);
+}
+
+.report-amount {
+    display: block;
+    color: var(--ink);
+    font-size: 0.875rem;
+    font-weight: 600;
+    line-height: 1.35;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+}
+
+.report-pagination {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-top: 20px;
+}
+
+.report-pagination__status {
+    color: var(--muted);
+    font-family: var(--mono);
+    font-size: 0.75rem;
+    font-variant-numeric: tabular-nums;
+}
+
+.btn.is-disabled {
+    opacity: 0.45;
+    pointer-events: none;
+}
+
+@media (max-width: 1000px) {
+    .report-filter-form {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .report-filter-form__voucher,
+    .report-filter-form__query,
+    .report-filter-form__actions {
+        grid-column: span 2;
+    }
+
+    .report-summary {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 520px) {
+    .report-filter-form {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .report-filter-form__voucher,
+    .report-filter-form__query,
+    .report-filter-form__actions {
+        grid-column: auto;
+    }
+
+    .report-summary {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .report-table-head {
+        padding: 16px;
+    }
+}

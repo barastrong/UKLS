@@ -37,6 +37,8 @@ $voucherCode = trim((string) ($order['voucher_code'] ?? ''));
 $discountAmount = order_discount_amount($order);
 $hasVoucher = $voucherCode !== '' || $discountAmount > 0;
 $subtotal = order_subtotal($order);
+$accountData = order_account_data($order);
+$history = order_history($orderId);
 
 doc_head('Pesanan berhasil', 'checkout-page', [$style]);
 app_nav('orders');
@@ -79,9 +81,19 @@ app_nav('orders');
                             <dd><?= e(!empty($order['expires_at']) ? tgl($order['expires_at']) : '-') ?></dd>
                         </div>
                         <div>
+                            <dt>Paket</dt>
+                            <dd><?= e(order_variant_label($order)) ?></dd>
+                        </div>
+                        <div>
                             <dt>ID Game</dt>
                             <dd class="cell-mono"><?= e($order['User_ID']) ?></dd>
                         </div>
+                        <?php foreach ($accountData as $account): ?>
+                            <div>
+                                <dt><?= e($account['label']) ?></dt>
+                                <dd><?= e($account['value']) ?></dd>
+                            </div>
+                        <?php endforeach; ?>
                         <div>
                             <dt>Email</dt>
                             <dd><?= e($order['Email'] !== null && $order['Email'] !== '' ? $order['Email'] : '-') ?></dd>
@@ -171,6 +183,7 @@ app_nav('orders');
                     </div>
                 </aside>
             </div>
+            <?php render_order_timeline($history); ?>
             <?php render_order_proof_panel($order, $user, false); ?>
         </section>
     </div>

@@ -457,6 +457,379 @@ function product_input(array $source): array
     return $product;
 }
 
+function product_variants(int $productId, bool $activeOnly = false): array
+{
+    return rows(
+        'SELECT id, product_id, name, price, is_active, sort_order
+         FROM product_variants
+         WHERE product_id = ?' . ($activeOnly ? ' AND is_active = 1' : '') . '
+         ORDER BY sort_order ASC, id ASC',
+        [$productId]
+    );
+}
+
+function product_account_fields(int $productId): array
+{
+    return rows(
+        'SELECT id, product_id, field_key, label, placeholder, help_text, is_required, sort_order
+         FROM product_account_fields
+         WHERE product_id = ?
+         ORDER BY sort_order ASC, id ASC',
+        [$productId]
+    );
+}
+
+function product_variant_find(int $productId, int $variantId, bool $activeOnly = true): ?array
+{
+    if ($productId < 1 || $variantId < 1) {
+        return null;
+    }
+    return row(
+        'SELECT id, product_id, name, price, is_active, sort_order
+         FROM product_variants
+         WHERE product_id = ? AND id = ?' . ($activeOnly ? ' AND is_active = 1' : '') . '
+         LIMIT 1',
+        [$productId, $variantId]
+    );
+}
+
+function product_configuration_has_submission(array $source): bool
+{
+    return ($source['product_config_submitted'] ?? '') === '1';
+}
+
+function product_configuration_default_variants(): array
+{
+    return [[
+        'id' => 0,
+        'name' => 'Paket Standar',
+        'price' => '',
+        'is_active' => 1,
+        'sort_order' => 0,
+    ]];
+}
+
+function product_configuration_default_fields(): array
+{
+    return [[
+        'id' => 0,
+        'field_key' => 'game_id',
+        'label' => 'ID Game',
+        'placeholder' => 'Masukkan ID akun game tujuan',
+        'help_text' => 'ID akun game tujuan.',
+        'is_required' => 1,
+        'sort_order' => 0,
+    ]];
+}
+
+function product_configuration_preview(array $source, ?int $productId = null): array
+{
+    if (!product_configuration_has_submission($source)) {
+        if ($productId !== null && $productId > 0) {
+            return [
+                'variants' => array_map(static fn (array $row): array => [
+                    'id' => (int) $row['id'],
+                    'name' => (string) $row['name'],
+                    'price' => (string) $row['price'],
+                    'is_active' => (int) $row['is_active'] === 1 ? 1 : 0,
+                    'sort_order' => (int) $row['sort_order'],
+                ], product_variants($productId)),
+                'account_fields' => array_map(static fn (array $row): array => [
+                    'id' => (int) $row['id'],
+                    'field_key' => (string) $row['field_key'],
+                    'label' => (string) $row['label'],
+                    'placeholder' => (string) $row['placeholder'],
+                    'help_text' => (string) $row['help_text'],
+                    'is_required' => (int) $row['is_required'] === 1 ? 1 : 0,
+                    'sort_order' => (int) $row['sort_order'],
+                ], product_account_fields($productId)),
+                'submitted' => false,
+            ];
+        }
+        return [
+            'variants' => product_configuration_default_variants(),
+            'account_fields' => product_configuration_default_fields(),
+            'submitted' => false,
+        ];
+    }
+
+    $variants = [];
+    $rawVariants = $source['variants'] ?? [];
+    if (is_array($rawVariants)) {
+        foreach ($rawVariants as $index => $item) {
+            if (!is_array($item)) {
+                continue;
+            }
+            $rawId = trim((string) ($item['id'] ?? ''));
+            $variants[] = [
+                'id' => ctype_digit($rawId) ? (int) $rawId : 0,
+                'name' => is_string($item['name'] ?? null) ? trim($item['name']) : '',
+                'price' => is_scalar($item['price'] ?? null) ? trim((string) $item['price']) : '',
+                'is_active' => (string) ($item['is_active'] ?? '0') === '1' ? 1 : 0,
+                'sort_order' => (int) $index,
+            ];
+        }
+    }
+    $fields = [];
+    $rawFields = $source['account_fields'] ?? [];
+    if (is_array($rawFields)) {
+        foreach ($rawFields as $index => $item) {
+            if (!is_array($item)) {
+                continue;
+            }
+            $rawId = trim((string) ($item['id'] ?? ''));
+            $fields[] = [
+                'id' => ctype_digit($rawId) ? (int) $rawId : 0,
+                'field_key' => is_string($item['field_key'] ?? null) ? trim($item['field_key']) : '',
+                'label' => is_string($item['label'] ?? null) ? trim($item['label']) : '',
+                'placeholder' => is_string($item['placeholder'] ?? null) ? trim($item['placeholder']) : '',
+                'help_text' => is_string($item['help_text'] ?? null) ? trim($item['help_text']) : '',
+                'is_required' => (string) ($item['is_required'] ?? '0') === '1' ? 1 : 0,
+                'sort_order' => (int) $index,
+            ];
+        }
+    }
+    return ['variants' => $variants, 'account_fields' => $fields, 'submitted' => true];
+}
+
+function product_configuration_input(array $source): array
+{
+    if (!product_configuration_has_submission($source)) {
+        return ['variants' => [], 'account_fields' => [], 'submitted' => false];
+    }
+    $preview = product_configuration_preview($source);
+    if (count($preview['variants']) > 50) {
+        throw new RuntimeException('Maksimal 50 paket per produk.');
+    }
+    if (count($preview['account_fields']) > 50) {
+        throw new RuntimeException('Maksimal 50 kolom data akun per produk.');
+    }
+
+    $variants = [];
+    $seenIds = [];
+    $activeCount = 0;
+    foreach ($preview['variants'] as $index => $item) {
+        $name = $item['name'];
+        if ($name === '') {
+            throw new RuntimeException('Nama paket wajib diisi.');
+        }
+        if (text_len($name) > 100) {
+            throw new RuntimeException('Nama paket maksimal 100 karakter.');
+        }
+        $id = (int) $item['id'];
+        if ($id > 0) {
+            if (in_array($id, $seenIds, true)) {
+                throw new RuntimeException('Paket duplikat terdeteksi.');
+            }
+            $seenIds[] = $id;
+        }
+        $isActive = (int) $item['is_active'] === 1 ? 1 : 0;
+        $activeCount += $isActive;
+        $variants[] = [
+            'id' => $id,
+            'name' => $name,
+            'price' => price_input($item['price']),
+            'is_active' => $isActive,
+            'sort_order' => $index,
+        ];
+    }
+    if ($activeCount < 1) {
+        throw new RuntimeException('Minimal satu varian harus aktif.');
+    }
+
+    $fields = [];
+    $seenKeys = [];
+    foreach ($preview['account_fields'] as $index => $item) {
+        $label = $item['label'];
+        if ($label === '') {
+            throw new RuntimeException('Label kolom wajib diisi.');
+        }
+        if (text_len($label) > 100) {
+            throw new RuntimeException('Label kolom maksimal 100 karakter.');
+        }
+        $key = strtolower(trim($item['field_key']));
+        if ($key === '') {
+            $derived = strtolower($label);
+            $derived = trim((string) preg_replace('/[^a-z0-9]+/', '_', $derived), '_');
+            if ($derived === '' || !ctype_alpha($derived[0])) {
+                $derived = 'field_' . $derived;
+            }
+            $key = substr($derived, 0, 64);
+        }
+        if (preg_match('/\A[a-z][a-z0-9_]{0,63}\z/', $key) !== 1) {
+            throw new RuntimeException('Kunci kolom harus diawali huruf dan hanya berisi huruf kecil, angka, atau garis bawah (maksimal 64 karakter).');
+        }
+        if (in_array($key, $seenKeys, true)) {
+            throw new RuntimeException('Kunci kolom tidak boleh duplikat.');
+        }
+        $seenKeys[] = $key;
+        $placeholder = $item['placeholder'];
+        $helpText = $item['help_text'];
+        if (text_len($placeholder) > 150) {
+            throw new RuntimeException('Placeholder kolom maksimal 150 karakter.');
+        }
+        if (text_len($helpText) > 255) {
+            throw new RuntimeException('Teks bantuan kolom maksimal 255 karakter.');
+        }
+        $fields[] = [
+            'id' => (int) $item['id'],
+            'field_key' => $key,
+            'label' => $label,
+            'placeholder' => $placeholder,
+            'help_text' => $helpText,
+            'is_required' => (int) $item['is_required'] === 1 ? 1 : 0,
+            'sort_order' => $index,
+        ];
+    }
+
+    return ['variants' => $variants, 'account_fields' => $fields, 'submitted' => true];
+}
+
+function save_product_configuration(int $productId, array $config): void
+{
+    if ($productId < 1 || empty($config['submitted'])) {
+        return;
+    }
+    run_in_transaction(static function () use ($productId, $config): void {
+        if (!row('SELECT ID_PIC FROM images WHERE ID_PIC = ? LIMIT 1 FOR UPDATE', [$productId])) {
+            throw new RuntimeException('Produk tidak ditemukan.');
+        }
+        $existing = rows('SELECT id FROM product_variants WHERE product_id = ? FOR UPDATE', [$productId]);
+        $existingIds = array_map('intval', array_column($existing, 'id'));
+        $kept = [];
+        foreach ($config['variants'] as $variant) {
+            $id = (int) $variant['id'];
+            if ($id > 0) {
+                if (!in_array($id, $existingIds, true)) {
+                    throw new RuntimeException('Varian tidak ditemukan pada produk ini.');
+                }
+                exec_sql(
+                    'UPDATE product_variants
+                     SET name = ?, price = ?, is_active = ?, sort_order = ?
+                     WHERE id = ? AND product_id = ?',
+                    [
+                        $variant['name'],
+                        number_format((float) $variant['price'], 2, '.', ''),
+                        (int) $variant['is_active'],
+                        (int) $variant['sort_order'],
+                        $id,
+                        $productId,
+                    ]
+                );
+                $kept[] = $id;
+                continue;
+            }
+            $newId = exec_sql(
+                'INSERT INTO product_variants (product_id, name, price, is_active, sort_order)
+                 VALUES (?, ?, ?, ?, ?)',
+                [
+                    $productId,
+                    $variant['name'],
+                    number_format((float) $variant['price'], 2, '.', ''),
+                    (int) $variant['is_active'],
+                    (int) $variant['sort_order'],
+                ]
+            );
+            if ($newId < 1) {
+                throw new RuntimeException('Paket gagal disimpan.');
+            }
+        }
+        foreach ($existingIds as $existingId) {
+            if (!in_array($existingId, $kept, true)) {
+                exec_sql('DELETE FROM product_variants WHERE id = ? AND product_id = ?', [$existingId, $productId]);
+            }
+        }
+
+        exec_sql('DELETE FROM product_account_fields WHERE product_id = ?', [$productId]);
+        foreach ($config['account_fields'] as $field) {
+            exec_sql(
+                'INSERT INTO product_account_fields
+                    (product_id, field_key, label, placeholder, help_text, is_required, sort_order)
+                 VALUES (?, ?, ?, ?, ?, ?, ?)',
+                [
+                    $productId,
+                    $field['field_key'],
+                    $field['label'],
+                    $field['placeholder'],
+                    $field['help_text'],
+                    (int) $field['is_required'],
+                    (int) $field['sort_order'],
+                ]
+            );
+        }
+
+        $minimum = null;
+        foreach ($config['variants'] as $variant) {
+            if ((int) $variant['is_active'] === 1) {
+                $price = (float) $variant['price'];
+                $minimum = $minimum === null ? $price : min($minimum, $price);
+            }
+        }
+        if ($minimum !== null) {
+            exec_sql('UPDATE images SET Price = ? WHERE ID_PIC = ?', [number_format($minimum, 2, '.', ''), $productId]);
+        }
+    });
+}
+
+function product_order_account_data(int $productId, array $values, ?int &$gameId): array
+{
+    $snapshots = [];
+    foreach (product_account_fields($productId) as $definition) {
+        $key = (string) $definition['field_key'];
+        $label = (string) $definition['label'];
+        $raw = $values[$key] ?? '';
+        $value = is_scalar($raw) ? trim((string) $raw) : '';
+        if ((int) $definition['is_required'] === 1 && $value === '') {
+            throw new RuntimeException($label . ' wajib diisi.');
+        }
+        if (text_len($value) > 150) {
+            throw new RuntimeException($label . ' maksimal 150 karakter.');
+        }
+        if ($key === 'game_id') {
+            if ($value === '') {
+                throw new RuntimeException($label . ' wajib diisi.');
+            }
+            if (!ctype_digit($value) || (int) $value < 1 || (int) $value > 2147483647) {
+                throw new RuntimeException($label . ' harus berupa angka antara 1 dan 2147483647.');
+            }
+            $gameId = (int) $value;
+        }
+        $snapshots[] = ['key' => $key, 'label' => $label, 'value' => $value];
+    }
+    return $snapshots;
+}
+
+function order_account_data(array $order): array
+{
+    $raw = $order['account_data'] ?? null;
+    if (!is_string($raw) || $raw === '') {
+        return [];
+    }
+    $decoded = json_decode($raw, true);
+    if (!is_array($decoded)) {
+        return [];
+    }
+    $result = [];
+    foreach ($decoded as $item) {
+        if (!is_array($item)) {
+            continue;
+        }
+        $label = trim((string) ($item['label'] ?? ''));
+        $value = trim((string) ($item['value'] ?? ''));
+        if ($label === '' || $value === '') {
+            continue;
+        }
+        $result[] = ['key' => (string) ($item['key'] ?? ''), 'label' => $label, 'value' => $value];
+    }
+    return $result;
+}
+
+function order_variant_label(array $order): string
+{
+    $name = trim((string) ($order['variant_name'] ?? ''));
+    return $name !== '' ? $name : 'Paket Standar';
+}
+
 function voucher_code_input(mixed $raw): string
 {
     $code = is_string($raw) ? trim($raw) : '';
@@ -607,6 +980,104 @@ function order_subtotal(array $order): float
 function order_discount_amount(array $order): float
 {
     return round(max(0.0, (float) ($order['discount_amount'] ?? 0.0)), 2);
+}
+
+function order_history(int $orderId): array
+{
+    if ($orderId < 1) {
+        return [];
+    }
+    return rows(
+        'SELECT h.ID_HISTORY, h.ID_TOPUP, h.from_status, h.to_status, h.actor_type, h.changed_by,
+                h.note, h.created_at, u.username
+         FROM topup_status_history h
+         LEFT JOIN pengguna u ON u.ID = h.changed_by
+         WHERE h.ID_TOPUP = ?
+         ORDER BY h.ID_HISTORY ASC',
+        [$orderId]
+    );
+}
+
+function order_histories(array $orderIds): array
+{
+    $ids = [];
+    foreach ($orderIds as $id) {
+        $id = (int) $id;
+        if ($id > 0) {
+            $ids[$id] = $id;
+        }
+    }
+    if ($ids === []) {
+        return [];
+    }
+    $ids = array_values($ids);
+    $placeholders = implode(', ', array_fill(0, count($ids), '?'));
+    $records = rows(
+        'SELECT h.ID_HISTORY, h.ID_TOPUP, h.from_status, h.to_status, h.actor_type, h.changed_by,
+                h.note, h.created_at, u.username
+         FROM topup_status_history h
+         LEFT JOIN pengguna u ON u.ID = h.changed_by
+         WHERE h.ID_TOPUP IN (' . $placeholders . ')
+         ORDER BY h.ID_TOPUP ASC, h.ID_HISTORY ASC',
+        $ids
+    );
+    $grouped = [];
+    foreach ($records as $record) {
+        $grouped[(int) $record['ID_TOPUP']][] = $record;
+    }
+    return $grouped;
+}
+
+function order_actor_label(?string $actorType): string
+{
+    return match ($actorType) {
+        'customer' => 'Pengguna',
+        'guest' => 'Tamu',
+        'admin' => 'Admin',
+        'system' => 'Sistem',
+        default => 'Sistem',
+    };
+}
+
+function render_order_timeline(array $events, string $heading = 'Riwayat status'): void
+{
+    echo '<section class="order-timeline" aria-label="' . e($heading !== '' ? $heading : 'Riwayat status') . '">';
+    if ($heading !== '') {
+        echo '<h2 class="order-timeline__title">' . e($heading) . '</h2>';
+    }
+    if ($events === []) {
+        echo '<p class="order-timeline__empty">Belum ada riwayat status.</p></section>';
+        return;
+    }
+    echo '<ol class="order-timeline__list">';
+    foreach ($events as $event) {
+        $fromRaw = trim((string) ($event['from_status'] ?? ''));
+        $fromKey = $fromRaw !== '' ? order_status_key($fromRaw) : '';
+        $toKey = order_status_key((string) ($event['to_status'] ?? ''));
+        $actor = order_actor_label((string) ($event['actor_type'] ?? ''));
+        $username = trim((string) ($event['username'] ?? ''));
+        $note = trim((string) ($event['note'] ?? ''));
+        $createdAt = !empty($event['created_at']) ? tgl((string) $event['created_at']) : '-';
+        echo '<li class="timeline-item">';
+        echo '<div class="timeline-item__flow">';
+        if ($fromKey === '') {
+            echo '<span class="badge badge--muted">Pesanan dibuat</span>';
+        } else {
+            echo '<span class="badge badge--' . e($fromKey) . '">' . e(order_status_label($fromKey)) . '</span>';
+        }
+        echo '<span class="timeline-arrow" aria-hidden="true">&rarr;</span>';
+        echo '<span class="badge badge--' . e($toKey) . '">' . e(order_status_label($toKey)) . '</span>';
+        echo '</div>';
+        echo '<div class="timeline-item__meta">';
+        echo '<span>' . e($createdAt) . '</span>';
+        echo '<span>' . e($actor) . ($username !== '' ? ' &middot; ' . e($username) : '') . '</span>';
+        echo '</div>';
+        if ($note !== '') {
+            echo '<p class="timeline-item__note">' . e($note) . '</p>';
+        }
+        echo '</li>';
+    }
+    echo '</ol></section>';
 }
 
 function rating_stats(int $picId, ?int $userId = null): array
@@ -1329,11 +1800,8 @@ function payment_qris_image_url(): string
     return image_url(site_setting('payment_qris_image', ''));
 }
 
-function place_order(?int $userId, int $picId, int $gameId, int $qty, string $email, string $paymentMethod, string $voucherCode = ''): int
+function place_order(?int $userId, int $picId, int $gameId, int $qty, string $email, string $paymentMethod, string $voucherCode = '', ?int $variantId = null, ?array $accountValues = null): int
 {
-    if ($gameId < 1 || $gameId > 2147483647) {
-        throw new RuntimeException('ID Game harus berupa angka antara 1 dan 2147483647.');
-    }
     if ($qty < 1 || $qty > 99) {
         throw new RuntimeException('Jumlah pembelian harus antara 1 dan 99.');
     }
@@ -1348,12 +1816,44 @@ function place_order(?int $userId, int $picId, int $gameId, int $qty, string $em
         throw new RuntimeException('Format email tidak valid.');
     }
     $voucherCode = voucher_code_input($voucherCode);
-    return run_in_transaction(static function () use ($userId, $picId, $gameId, $qty, $email, $paymentMethod, $voucherCode): int {
+    return run_in_transaction(static function () use ($userId, $picId, $gameId, $qty, $email, $paymentMethod, $voucherCode, $variantId, $accountValues): int {
         $product = row('SELECT ID_PIC, Nama, Image_path, Price FROM images WHERE ID_PIC = ? LIMIT 1', [$picId]);
         if (!$product) {
             throw new RuntimeException('Produk tidak ditemukan.');
         }
-        $subtotal = round((float) $product['Price'] * $qty, 2);
+        $variant = null;
+        if ($variantId !== null) {
+            if ($variantId < 1) {
+                throw new RuntimeException('Varian tidak ditemukan atau tidak aktif.');
+            }
+            $variant = product_variant_find($picId, $variantId, true);
+            if (!$variant) {
+                throw new RuntimeException('Varian tidak ditemukan atau tidak aktif.');
+            }
+        } else {
+            $variant = row(
+                'SELECT id, product_id, name, price, is_active, sort_order
+                 FROM product_variants
+                 WHERE product_id = ? AND is_active = 1
+                 ORDER BY price ASC, id ASC
+                 LIMIT 1',
+                [$picId]
+            );
+        }
+        $unitPrice = $variant ? (float) $variant['price'] : (float) $product['Price'];
+        $variantName = $variant ? (string) $variant['name'] : 'Paket Standar';
+        $storedVariantId = $variant ? (int) $variant['id'] : null;
+        if ($accountValues !== null) {
+            $accountSnapshots = product_order_account_data($picId, $accountValues, $gameId);
+            $accountData = json_encode($accountSnapshots, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
+        } else {
+            $accountData = null;
+        }
+        if ($gameId < 1 || $gameId > 2147483647) {
+            throw new RuntimeException('ID Game harus berupa angka antara 1 dan 2147483647.');
+        }
+
+        $subtotal = round($unitPrice * $qty, 2);
         if ($subtotal > 99999999.99) {
             throw new RuntimeException('Total pesanan melebihi batas harga.');
         }
@@ -1381,10 +1881,13 @@ function place_order(?int $userId, int $picId, int $gameId, int $qty, string $em
         for ($attempt = 1; $attempt <= 3; $attempt++) {
             try {
                 $orderId = exec_sql(
-                    'INSERT INTO topup (ID_PIC, Nama, User_ID, Email, Quantity, Image_path, ID, Price, subtotal, discount_amount, voucher_id, voucher_code, payment_method, invoice_code, expires_at)
-                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, DATE_ADD(NOW(), INTERVAL 24 HOUR))',
+                    'INSERT INTO topup (ID_PIC, variant_id, variant_name, account_data, Nama, User_ID, Email, Quantity, Image_path, ID, Price, subtotal, discount_amount, voucher_id, voucher_code, payment_method, invoice_code, expires_at)
+                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, DATE_ADD(NOW(), INTERVAL 24 HOUR))',
                     [
                         $picId,
+                        $storedVariantId,
+                        $variantName,
+                        $accountData,
                         $product['Nama'],
                         $gameId,
                         $email,

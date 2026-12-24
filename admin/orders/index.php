@@ -93,7 +93,9 @@ app_nav('orders');
                                 $voucherCode = trim((string) ($order['voucher_code'] ?? ''));
                                 $discountAmount = order_discount_amount($order);
                                 $invoiceCode = (string) ($order['invoice_code'] ?? '');
-                                $filterText = implode(' ', [
+                                $variantLabel = order_variant_label($order);
+                                $accountData = order_account_data($order);
+                                $filterParts = [
                                     '#' . $orderId,
                                     $invoiceCode,
                                     $order['Nama'],
@@ -101,7 +103,12 @@ app_nav('orders');
                                     $isGuest ? 'Tamu' : $username,
                                     (string) ($order['Email'] ?? ''),
                                     $isGuest ? '' : 'ID akun #' . (int) $order['ID'],
-                                ]);
+                                    $variantLabel,
+                                ];
+                                foreach ($accountData as $account) {
+                                    $filterParts[] = $account['label'] . ' ' . $account['value'];
+                                }
+                                $filterText = implode(' ', $filterParts);
                                 ?>
                                 <tr data-table-row data-filter-status="<?= e($statusKey) ?>" data-filter-text="<?= e($filterText) ?>">
                                     <td>
@@ -117,6 +124,7 @@ app_nav('orders');
                                             <?php endif; ?>
                                             <div>
                                                 <strong><?= e($order['Nama']) ?></strong>
+                                                <span class="order-date">Paket: <?= e($variantLabel) ?></span>
                                                 <a class="order-link" href="<?= e($detailUrl) ?>">Lihat game</a>
                                             </div>
                                         </div>
@@ -125,7 +133,13 @@ app_nav('orders');
                                         <strong class="order-user"><?= e($isGuest ? 'Tamu' : ($username !== '' ? $username : 'Pengguna #' . (int) $order['ID'])) ?></strong>
                                         <span class="order-date"><?= $isGuest ? 'Tanpa akun · ' . e($order['Email']) : 'ID akun #' . (int) $order['ID'] ?></span>
                                     </td>
-                                    <td class="cell-mono"><?= e($order['User_ID']) ?></td>
+                                    <td class="cell-mono">
+                                        <?= e($order['User_ID']) ?>
+                                        <?php foreach ($accountData as $account): ?>
+                                            <?php if ($account['key'] === 'game_id' || $account['key'] === '') { continue; } ?>
+                                            <span class="order-date"><?= e($account['label']) ?>: <?= e($account['value']) ?></span>
+                                        <?php endforeach; ?>
+                                    </td>
                                     <td><?= e($order['Quantity']) ?> item</td>
                                     <td><?= e(payment_method_label($order['payment_method'] ?? null)) ?></td>
                                     <td class="cell-strong">

@@ -140,6 +140,10 @@ app_nav('dashboard');
                             <strong>Pengaturan situs</strong>
                             <small>Identitas, teks, dan metode pembayaran</small>
                         </a>
+                        <a href="<?= e(url('admin/reports/index.php')) ?>">
+                            <strong>Laporan penjualan</strong>
+                            <small>Ringkasan transaksi dan unduh CSV</small>
+                        </a>
                         <a href="<?= e(url('admin/catalog.php')) ?>">
                             <strong>Lihat katalog</strong>
                             <small>Buka tampilan publik toko</small>

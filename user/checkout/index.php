@@ -22,6 +22,33 @@ if (!$product) {
     redirect($base . '/catalog.php');
 }
 
+$variants = product_variants($id, true);
+$accountFields = product_account_fields($id);
+$hasConfiguredGameId = false;
+foreach ($accountFields as $accountField) {
+    if ($accountField['field_key'] === 'game_id') {
+        $hasConfiguredGameId = true;
+        break;
+    }
+}
+$selectedVariant = null;
+$requestedVariantRaw = isset($_GET['variant_id']) && is_string($_GET['variant_id']) ? $_GET['variant_id'] : '';
+if ($variants !== []) {
+    if (ctype_digit($requestedVariantRaw) && (int) $requestedVariantRaw > 0) {
+        foreach ($variants as $variantOption) {
+            if ((int) $variantOption['id'] === (int) $requestedVariantRaw) {
+                $selectedVariant = $variantOption;
+                break;
+            }
+        }
+    }
+    if ($selectedVariant === null) {
+        $selectedVariant = $variants[0];
+    }
+}
+$packageLabel = $selectedVariant ? (string) $selectedVariant['name'] : 'Paket Standar';
+$unitPrice = $selectedVariant ? (float) $selectedVariant['price'] : (float) $product['Price'];
+
 $image = image_url($product['Image_path'] ?? '');
 $detailUrl = url($base . '/game.php?id=' . $id);
 $catalogUrl = url($base . '/catalog.php');
@@ -41,12 +68,12 @@ app_nav('catalog');
             <div>
                 <p class="eyebrow">Konfirmasi pesanan</p>
                 <h1>Top up <?= e($product['Nama']) ?></h1>
-                <p>Isi ID game tujuan dan jumlah item. Total harga dihitung otomatis oleh sistem dari harga produk.</p>
+                <p>Isi data tujuan dan jumlah item. Harga dihitung otomatis dari paket yang dipilih.</p>
             </div>
         </section>
         <?= flash_html() ?>
 
-        <form class="checkout-grid" action="<?= e(url($base . '/checkout/process.php')) ?>" method="post" data-checkout-form data-product-id="<?= $id ?>" data-price="<?= e(number_format((float) $product['Price'], 2, '.', '')) ?>" data-voucher-url="<?= e(url('user/checkout/voucher.php')) ?>">
+        <form class="checkout-grid" action="<?= e(url($base . '/checkout/process.php')) ?>" method="post" data-checkout-form data-product-id="<?= $id ?>" data-price="<?= e(number_format($unitPrice, 2, '.', '')) ?>" data-voucher-url="<?= e(url('user/checkout/voucher.php')) ?>">
             <?= csrf_field() ?>
             <input type="hidden" name="id_produk" value="<?= $id ?>">
 
@@ -56,16 +83,50 @@ app_nav('catalog');
                     <p>Periksa kembali sebelum pesanan dibuat.</p>
                 </div>
                 <div class="form-grid">
-                    <div class="field">
-                        <label for="game_id">ID Game</label>
-                        <input type="number" id="game_id" name="Id_Game" min="1" max="2147483647" step="1" inputmode="numeric" required>
-                        <small>Masukkan ID akun game tujuan.</small>
-                    </div>
+                    <?php if ($variants !== []): ?>
+                        <div class="field field--full">
+                            <span class="label" id="paket-label">Pilih paket</span>
+                            <div class="pay-grid" role="radiogroup" aria-labelledby="paket-label" data-variant-group>
+                                <?php foreach ($variants as $variantOption): ?>
+                                    <label class="pay-option">
+                                        <input type="radio" name="variant_id" value="<?= (int) $variantOption['id'] ?>" data-price="<?= e(number_format((float) $variantOption['price'], 2, '.', '')) ?>" data-label="<?= e($variantOption['name']) ?>"<?= $selectedVariant !== null && (int) $selectedVariant['id'] === (int) $variantOption['id'] ? ' checked' : '' ?> required>
+                                        <span><?= e($variantOption['name']) ?> · <?= e(rupiah($variantOption['price'])) ?></span>
+                                    </label>
+                                <?php endforeach; ?>
+                            </div>
+                            <small>Harga mengikuti paket yang dipilih.</small>
+                        </div>
+                    <?php endif; ?>
+                    <?php if (!$hasConfiguredGameId): ?>
+                        <div class="field">
+                            <label for="game_id">ID Game</label>
+                            <input type="number" id="game_id" name="Id_Game" min="1" max="2147483647" step="1" inputmode="numeric" required>
+                            <small>Masukkan ID akun game tujuan.</small>
+                        </div>
+                    <?php endif; ?>
                     <div class="field">
                         <label for="qty">Jumlah</label>
                         <input type="number" id="qty" name="jumlah" min="1" max="99" step="1" inputmode="numeric" value="1" required>
                         <small>Antara 1 sampai 99 item.</small>
                     </div>
+                    <?php foreach ($accountFields as $accountField): ?>
+                        <?php
+                        $fieldKey = (string) $accountField['field_key'];
+                        $fieldInputId = 'account_' . preg_replace('/[^a-z0-9_]/', '_', $fieldKey);
+                        $isRequired = (int) $accountField['is_required'] === 1;
+                        ?>
+                        <div class="field">
+                            <label for="<?= e($fieldInputId) ?>"><?= e($accountField['label']) ?><?= $isRequired ? '' : ' (opsional)' ?></label>
+                            <?php if ($fieldKey === 'game_id'): ?>
+                                <input type="number" id="<?= e($fieldInputId) ?>" name="account[<?= e($fieldKey) ?>]" min="1" max="2147483647" step="1" inputmode="numeric"<?= $isRequired ? ' required' : '' ?>>
+                            <?php else: ?>
+                                <input type="text" id="<?= e($fieldInputId) ?>" name="account[<?= e($fieldKey) ?>]" maxlength="150" autocomplete="off" placeholder="<?= e($accountField['placeholder'] ?? '') ?>"<?= $isRequired ? ' required' : '' ?>>
+                            <?php endif; ?>
+                            <?php if (trim((string) ($accountField['help_text'] ?? '')) !== ''): ?>
+                                <small><?= e($accountField['help_text']) ?></small>
+                            <?php endif; ?>
+                        </div>
+                    <?php endforeach; ?>
                     <div class="field field--full">
                         <label for="email">Email<?= $user ? ' (opsional)' : '' ?></label>
                         <input type="email" id="email" name="email" maxlength="250" value="<?= e($user['email'] ?? '') ?>" placeholder="nama@email.com"<?= $user ? '' : ' required' ?>>
@@ -132,9 +193,15 @@ app_nav('catalog');
                     <?php endif; ?>
                     <h2><?= e($product['Nama']) ?></h2>
                     <dl class="summary-list">
+                        <?php if ($variants !== []): ?>
+                            <div>
+                                <dt>Paket</dt>
+                                <dd id="summary-variant"><?= e($packageLabel) ?></dd>
+                            </div>
+                        <?php endif; ?>
                         <div>
                             <dt>Harga satuan</dt>
-                            <dd><?= e(rupiah($product['Price'])) ?></dd>
+                            <dd id="summary-price"><?= e(rupiah($unitPrice)) ?></dd>
                         </div>
                         <div>
                             <dt>Jumlah</dt>
@@ -146,7 +213,7 @@ app_nav('catalog');
                         </div>
                         <div>
                             <dt>Subtotal</dt>
-                            <dd id="summary-subtotal"><?= e(rupiah($product['Price'])) ?></dd>
+                            <dd id="summary-subtotal"><?= e(rupiah($unitPrice)) ?></dd>
                         </div>
                         <div id="summary-discount-row" hidden>
                             <dt id="summary-discount-label">Diskon voucher</dt>
@@ -155,7 +222,7 @@ app_nav('catalog');
                     </dl>
                     <div class="summary-total">
                         <span>Total</span>
-                        <strong id="summary-total"><?= e(rupiah($product['Price'])) ?></strong>
+                        <strong id="summary-total"><?= e(rupiah($unitPrice)) ?></strong>
                     </div>
                     <p class="summary-note"><?= e($user !== null ? site_setting('checkout_note', 'Total akhir dihitung sistem dari harga × jumlah dan voucher yang valid. Pesanan akan tercatat di daftar pesanan akunmu.') : 'Total akhir dihitung sistem dari harga × jumlah dan voucher yang valid. Pesanan tanpa akun tidak muncul di riwayat; simpan nomor pesanan setelah checkout.') ?></p>
                 </div>
@@ -188,17 +255,28 @@ app_nav('catalog');
     const help = form.querySelector('#voucher-help');
     const defaultHelp = help ? help.textContent : '';
     const qtySummary = form.querySelector('#summary-qty');
+    const variantGroup = form.querySelector('[data-variant-group]');
+    const summaryVariant = form.querySelector('#summary-variant');
+    const summaryPrice = form.querySelector('#summary-price');
     const subtotalEl = form.querySelector('#summary-subtotal');
     const totalEl = form.querySelector('#summary-total');
     const discountRow = form.querySelector('#summary-discount-row');
     const discountLabel = form.querySelector('#summary-discount-label');
     const discountEl = form.querySelector('#summary-discount');
-    const price = Number(form.dataset.price) || 0;
+    let price = Number(form.dataset.price) || 0;
     let timer = null;
     let sequence = 0;
     let controller = null;
 
     const formatRupiah = (value) => 'Rp ' + Math.round(Number(value) || 0).toLocaleString('id-ID');
+    const selectedVariant = () => variantGroup ? variantGroup.querySelector('input[name="variant_id"]:checked') : null;
+    const syncVariant = () => {
+        const selected = selectedVariant();
+        if (!variantGroup) return;
+        price = selected ? Number(selected.dataset.price) || 0 : Number(form.dataset.price) || 0;
+        if (summaryVariant) summaryVariant.textContent = selected ? (selected.dataset.label || '') : '';
+        if (summaryPrice) summaryPrice.textContent = formatRupiah(price);
+    };
     const setHelp = (text, isError) => {
         if (!help) return;
         help.textContent = text;
@@ -223,6 +301,7 @@ app_nav('catalog');
         return Number.isInteger(count) && count >= 1 && count <= 99 ? count : 0;
     };
     const updateLocal = () => {
+        syncVariant();
         const count = validQty();
         const subtotal = count * price;
         if (qtySummary) qtySummary.textContent = count + ' item';
@@ -252,6 +331,8 @@ app_nav('catalog');
                 jumlah: String(count),
                 voucher: code,
             });
+            const selected = selectedVariant();
+            if (selected) body.set('variant_id', selected.value);
             const response = await fetch(form.dataset.voucherUrl, {
                 method: 'POST',
                 headers: {Accept: 'application/json'},
@@ -297,6 +378,7 @@ app_nav('catalog');
 
     if (qty) qty.addEventListener('input', schedule);
     if (voucher) voucher.addEventListener('input', schedule);
+    if (variantGroup) variantGroup.addEventListener('change', schedule);
     updateLocal();
 })();
 </script>

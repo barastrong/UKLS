@@ -18,6 +18,7 @@ foreach ($orders as $item) {
     $total += (float) $item['Price'];
 }
 $statuses = order_statuses();
+$histories = order_histories(array_map(static fn(array $order): int => (int) $order['ID_TOPUP'], $orders));
 
 doc_head('Pesanan', '', [$style]);
 app_nav('orders');
@@ -89,7 +90,13 @@ app_nav('orders');
                                 $voucherCode = trim((string) ($order['voucher_code'] ?? ''));
                                 $discountAmount = order_discount_amount($order);
                                 $invoiceCode = (string) ($order['invoice_code'] ?? '');
-                                $filterText = implode(' ', ['#' . $orderId, $invoiceCode, $order['Nama'], $order['User_ID']]);
+                                $variantLabel = order_variant_label($order);
+                                $accountData = order_account_data($order);
+                                $filterParts = ['#' . $orderId, $invoiceCode, $order['Nama'], $order['User_ID'], $variantLabel];
+                                foreach ($accountData as $account) {
+                                    $filterParts[] = $account['label'] . ' ' . $account['value'];
+                                }
+                                $filterText = implode(' ', $filterParts);
                                 ?>
                                 <tr data-table-row data-filter-status="<?= e($statusKey) ?>" data-filter-text="<?= e($filterText) ?>">
                                     <td>
@@ -105,6 +112,7 @@ app_nav('orders');
                                             <?php endif; ?>
                                             <div>
                                                 <strong><?= e($order['Nama']) ?></strong>
+                                                <span class="order-date">Paket: <?= e($variantLabel) ?></span>
                                                 <a class="order-link" href="<?= e($detailUrl) ?>">Lihat game</a>
                                             </div>
                                         </div>
@@ -117,6 +125,22 @@ app_nav('orders');
                                         <?php if (!empty($order['payment_note'])): ?>
                                             <span class="order-note"><?= e($order['payment_note']) ?></span>
                                         <?php endif; ?>
+                                        <details class="order-history">
+                                            <summary>Riwayat</summary>
+                                            <div class="order-history__body">
+                                                <?php if ($accountData !== []): ?>
+                                                    <dl class="order-account">
+                                                        <?php foreach ($accountData as $account): ?>
+                                                            <div>
+                                                                <dt><?= e($account['label']) ?></dt>
+                                                                <dd><?= e($account['value']) ?></dd>
+                                                            </div>
+                                                        <?php endforeach; ?>
+                                                    </dl>
+                                                <?php endif; ?>
+                                                <?php render_order_timeline($histories[$orderId] ?? [], ''); ?>
+                                            </div>
+                                        </details>
                                     </td>
                                     <td class="cell-strong">
                                         <?= e(rupiah($order['Price'])) ?>

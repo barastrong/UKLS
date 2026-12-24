@@ -21,51 +21,57 @@ if (!$existing) {
 $newImage = '';
 try {
     $product = product_input($_POST);
+    $config = product_configuration_input($_POST);
     $file = $_FILES['gambar'] ?? ['error' => UPLOAD_ERR_NO_FILE, 'size' => 0, 'name' => '', 'tmp_name' => ''];
     $newImage = upload_image(is_array($file) ? $file : []);
 
+    run_in_transaction(static function () use ($product, $config, $newImage, $existing, $productId): void {
+        if ($newImage !== '') {
+            exec_sql(
+                'UPDATE images
+                 SET Nama = ?, Penjelasan = ?, Image_path = ?, Price = ?, Penjelasan0 = ?,
+                     display = ?, display2 = ?, display3 = ?, Penjelasan2 = ?, Penjelasan3 = ?, Penjelasan4 = ?
+                 WHERE ID_PIC = ?',
+                [
+                    $product['nama'],
+                    $product['penjelasan'],
+                    $newImage,
+                    number_format($product['price'], 2, '.', ''),
+                    $product['penjelasan0'],
+                    $product['display'],
+                    $product['display2'],
+                    $product['display3'],
+                    $product['penjelasan2'],
+                    $product['penjelasan3'],
+                    $product['penjelasan4'],
+                    $productId,
+                ]
+            );
+        } else {
+            exec_sql(
+                'UPDATE images
+                 SET Nama = ?, Penjelasan = ?, Price = ?, Penjelasan0 = ?,
+                     display = ?, display2 = ?, display3 = ?, Penjelasan2 = ?, Penjelasan3 = ?, Penjelasan4 = ?
+                 WHERE ID_PIC = ?',
+                [
+                    $product['nama'],
+                    $product['penjelasan'],
+                    number_format($product['price'], 2, '.', ''),
+                    $product['penjelasan0'],
+                    $product['display'],
+                    $product['display2'],
+                    $product['display3'],
+                    $product['penjelasan2'],
+                    $product['penjelasan3'],
+                    $product['penjelasan4'],
+                    $productId,
+                ]
+            );
+        }
+        save_product_configuration($productId, $config);
+    });
     if ($newImage !== '') {
-        exec_sql(
-            'UPDATE images
-             SET Nama = ?, Penjelasan = ?, Image_path = ?, Price = ?, Penjelasan0 = ?,
-                 display = ?, display2 = ?, display3 = ?, Penjelasan2 = ?, Penjelasan3 = ?, Penjelasan4 = ?
-             WHERE ID_PIC = ?',
-            [
-                $product['nama'],
-                $product['penjelasan'],
-                $newImage,
-                number_format($product['price'], 2, '.', ''),
-                $product['penjelasan0'],
-                $product['display'],
-                $product['display2'],
-                $product['display3'],
-                $product['penjelasan2'],
-                $product['penjelasan3'],
-                $product['penjelasan4'],
-                $productId,
-            ]
-        );
         delete_upload((string) ($existing['Image_path'] ?? ''));
-    } else {
-        exec_sql(
-            'UPDATE images
-             SET Nama = ?, Penjelasan = ?, Price = ?, Penjelasan0 = ?,
-                 display = ?, display2 = ?, display3 = ?, Penjelasan2 = ?, Penjelasan3 = ?, Penjelasan4 = ?
-             WHERE ID_PIC = ?',
-            [
-                $product['nama'],
-                $product['penjelasan'],
-                number_format($product['price'], 2, '.', ''),
-                $product['penjelasan0'],
-                $product['display'],
-                $product['display2'],
-                $product['display3'],
-                $product['penjelasan2'],
-                $product['penjelasan3'],
-                $product['penjelasan4'],
-                $productId,
-            ]
-        );
     }
     flash('Produk berhasil diperbarui.');
     redirect('admin/products/index.php');

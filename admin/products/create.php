@@ -20,33 +20,43 @@ $product = [
 ];
 $error = '';
 $imagePath = '';
+$preview = product_configuration_preview($_POST);
+$variants = $preview['variants'];
+$accountFields = $preview['account_fields'];
 
 if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
     require_post_csrf();
     try {
         $product = product_input($_POST);
+        $config = product_configuration_input($_POST);
         $file = $_FILES['gambar'] ?? ['error' => UPLOAD_ERR_NO_FILE, 'size' => 0, 'name' => '', 'tmp_name' => ''];
         $imagePath = upload_image(is_array($file) ? $file : []);
         if ($imagePath === '') {
             throw new RuntimeException('Gambar produk wajib diunggah.');
         }
-        exec_sql(
-            'INSERT INTO images (Nama, Penjelasan, Image_path, Price, Penjelasan0, display, display2, display3, Penjelasan2, Penjelasan3, Penjelasan4)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-            [
-                $product['nama'],
-                $product['penjelasan'],
-                $imagePath,
-                number_format($product['price'], 2, '.', ''),
-                $product['penjelasan0'],
-                $product['display'],
-                $product['display2'],
-                $product['display3'],
-                $product['penjelasan2'],
-                $product['penjelasan3'],
-                $product['penjelasan4'],
-            ]
-        );
+        run_in_transaction(static function () use ($product, $config, $imagePath): void {
+            $newProductId = exec_sql(
+                'INSERT INTO images (Nama, Penjelasan, Image_path, Price, Penjelasan0, display, display2, display3, Penjelasan2, Penjelasan3, Penjelasan4)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+                [
+                    $product['nama'],
+                    $product['penjelasan'],
+                    $imagePath,
+                    number_format($product['price'], 2, '.', ''),
+                    $product['penjelasan0'],
+                    $product['display'],
+                    $product['display2'],
+                    $product['display3'],
+                    $product['penjelasan2'],
+                    $product['penjelasan3'],
+                    $product['penjelasan4'],
+                ]
+            );
+            if ($newProductId < 1) {
+                throw new RuntimeException('Produk gagal disimpan.');
+            }
+            save_product_configuration($newProductId, $config);
+        });
         flash('Produk berhasil ditambahkan.');
         redirect('admin/products/index.php');
     } catch (RuntimeException|mysqli_sql_exception $exception) {
