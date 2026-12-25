@@ -1,30 +1,56 @@
 <?php
 declare(strict_types=1);
 
-$localConfig = dirname(__DIR__) . '/config/config.local.php';
-$config = is_file($localConfig) ? require $localConfig : [];
-if (!is_array($config)) {
-    $config = [];
+function load_env_file(string $path): void
+{
+    if (!is_file($path) || !is_readable($path)) {
+        return;
+    }
+    $lines = file($path, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES);
+    if ($lines === false) {
+        return;
+    }
+    foreach ($lines as $line) {
+        $line = trim($line);
+        if (str_starts_with($line, "\xEF\xBB\xBF")) {
+            $line = substr($line, 3);
+        }
+        if ($line === '' || str_starts_with($line, '#') || !str_contains($line, '=')) {
+            continue;
+        }
+        [$key, $value] = explode('=', $line, 2);
+        $key = trim($key);
+        if (preg_match('/^[A-Za-z_][A-Za-z0-9_]*$/', $key) !== 1 || getenv($key) !== false) {
+            continue;
+        }
+        $value = trim($value);
+        $length = strlen($value);
+        if ($length >= 2 && (($value[0] === '"' && $value[$length - 1] === '"') || ($value[0] === "'" && $value[$length - 1] === "'"))) {
+            $value = substr($value, 1, -1);
+        }
+        putenv($key . '=' . $value);
+    }
 }
+load_env_file(dirname(__DIR__) . '/.env');
 $dbConfig = [
-    'host' => (string) ($config['host'] ?? (getenv('UKLS_DB_HOST') ?: 'localhost')),
-    'user' => (string) ($config['user'] ?? (getenv('UKLS_DB_USER') ?: '')),
-    'pass' => (string) ($config['pass'] ?? (getenv('UKLS_DB_PASS') ?: '')),
-    'name' => (string) ($config['name'] ?? (getenv('UKLS_DB_NAME') ?: 'ukl')),
+    'host' => (string) (getenv('UKLS_DB_HOST') ?: 'localhost'),
+    'user' => (string) (getenv('UKLS_DB_USER') ?: ''),
+    'pass' => (string) (getenv('UKLS_DB_PASS') ?: ''),
+    'name' => (string) (getenv('UKLS_DB_NAME') ?: 'ukl'),
 ];
 if ($dbConfig['user'] === '') {
     throw new RuntimeException('Konfigurasi database belum tersedia.');
 }
-$mailTransport = strtolower(trim((string) ($config['mail_transport'] ?? (getenv('UKLS_MAIL_TRANSPORT') ?: ''))));
+$mailTransport = strtolower(trim((string) (getenv('UKLS_MAIL_TRANSPORT') ?: '')));
 if (!in_array($mailTransport, ['mail', 'smtp', 'log'], true)) {
     $mailHost = strtolower(trim((string) ($_SERVER['SERVER_NAME'] ?? 'localhost')));
     $mailTransport = PHP_SAPI !== 'cli' && !in_array($mailHost, ['', 'localhost', '127.0.0.1', '::1'], true) ? 'mail' : 'log';
 }
-$smtpHost = trim((string) ($config['smtp_host'] ?? (getenv('UKLS_SMTP_HOST') ?: '')));
+$smtpHost = trim((string) (getenv('UKLS_SMTP_HOST') ?: ''));
 if ($smtpHost !== '' && preg_match('/[\x00-\x20\x7f\/\\\\@?#]/', $smtpHost)) {
     $smtpHost = '';
 }
-$smtpPortRaw = trim((string) ($config['smtp_port'] ?? (getenv('UKLS_SMTP_PORT') ?: '')));
+$smtpPortRaw = trim((string) (getenv('UKLS_SMTP_PORT') ?: ''));
 if ($smtpPortRaw === '') {
     $smtpPort = 587;
 } elseif (ctype_digit($smtpPortRaw) && (int) $smtpPortRaw >= 1 && (int) $smtpPortRaw <= 65535) {
@@ -32,20 +58,17 @@ if ($smtpPortRaw === '') {
 } else {
     $smtpPort = 0;
 }
-$smtpSecure = strtolower(trim((string) ($config['smtp_secure'] ?? (getenv('UKLS_SMTP_SECURE') ?: ''))));
+$smtpSecure = strtolower(trim((string) (getenv('UKLS_SMTP_SECURE') ?: '')));
 if ($smtpSecure === '') {
     $smtpSecure = $smtpPort === 465 ? 'ssl' : 'tls';
 } elseif (!in_array($smtpSecure, ['tls', 'ssl', 'none'], true)) {
     $smtpSecure = 'invalid';
 }
-$smtpUser = $config['smtp_user'] ?? (getenv('UKLS_SMTP_USER') ?: '');
-$smtpUser = is_string($smtpUser) ? trim($smtpUser) : '';
-$smtpPass = $config['smtp_pass'] ?? (getenv('UKLS_SMTP_PASS') ?: '');
-$smtpPass = is_string($smtpPass) ? $smtpPass : '';
-$smtpCafile = $config['smtp_cafile'] ?? (getenv('UKLS_SMTP_CAFILE') ?: '');
-$smtpCafile = is_string($smtpCafile) ? trim($smtpCafile) : '';
-$mailFrom = $config['mail_from'] ?? (getenv('UKLS_MAIL_FROM') ?: '');
-$mailFrom = is_string($mailFrom) ? trim($mailFrom) : '';
+$smtpUser = (string) (getenv('UKLS_SMTP_USER') ?: '');
+$smtpUser = trim($smtpUser);
+$smtpPass = (string) (getenv('UKLS_SMTP_PASS') ?: '');
+$smtpCafile = trim((string) (getenv('UKLS_SMTP_CAFILE') ?: ''));
+$mailFrom = trim((string) (getenv('UKLS_MAIL_FROM') ?: ''));
 if (($mailFrom === '' || filter_var($mailFrom, FILTER_VALIDATE_EMAIL) === false)
     && $smtpUser !== '' && filter_var($smtpUser, FILTER_VALIDATE_EMAIL) !== false) {
     $mailFrom = $smtpUser;
@@ -53,8 +76,7 @@ if (($mailFrom === '' || filter_var($mailFrom, FILTER_VALIDATE_EMAIL) === false)
 if ($mailFrom === '' || filter_var($mailFrom, FILTER_VALIDATE_EMAIL) === false) {
     $mailFrom = 'no-reply@localhost';
 }
-$appUrl = $config['app_url'] ?? (getenv('UKLS_APP_URL') ?: '');
-$appUrl = is_string($appUrl) ? trim($appUrl) : '';
+$appUrl = trim((string) (getenv('UKLS_APP_URL') ?: ''));
 if ($appUrl !== '' && (preg_match('~^https?://~i', $appUrl) !== 1 || filter_var($appUrl, FILTER_VALIDATE_URL) === false || strpbrk($appUrl, '?#') !== false)) {
     $appUrl = '';
 }
@@ -72,7 +94,7 @@ define('SMTP_USER', $smtpUser);
 define('SMTP_PASS', $smtpPass);
 define('SMTP_CAFILE', $smtpCafile);
 define('APP_URL', $appUrl);
-unset($localConfig, $config, $dbConfig, $mailTransport, $mailHost, $mailFrom, $smtpHost, $smtpPortRaw, $smtpPort, $smtpSecure, $smtpUser, $smtpPass, $smtpCafile, $appUrl);
+unset($dbConfig, $mailTransport, $mailHost, $mailFrom, $smtpHost, $smtpPortRaw, $smtpPort, $smtpSecure, $smtpUser, $smtpPass, $smtpCafile, $appUrl);
 
 function db(): mysqli
 {
