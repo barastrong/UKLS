@@ -24,6 +24,13 @@ if (!$account) {
 
 try {
     exec_sql('DELETE FROM pengguna WHERE ID = ?', [$accountId]);
+    audit_admin(
+        (int) $admin['id'],
+        'user.delete',
+        'user',
+        $accountId,
+        'Menghapus pengguna "' . (string) $account['Username'] . '" (#' . $accountId . ').'
+    );
     flash('Pengguna "' . $account['Username'] . '" berhasil dihapus.');
 } catch (mysqli_sql_exception $exception) {
     flash('Pengguna tidak dapat dihapus karena masih memiliki pesanan atau penilaian.', 'error');

@@ -36,6 +36,23 @@
     min-width: 800px;
 }
 
+.data-table--audit {
+    min-width: 900px;
+}
+
+.audit-action {
+    display: block;
+    color: var(--ink);
+    font-size: 0.8125rem;
+    font-weight: 600;
+}
+
+.audit-summary {
+    min-width: 260px;
+    max-width: 420px;
+    overflow-wrap: anywhere;
+}
+
 .table-user {
     display: flex;
     align-items: center;

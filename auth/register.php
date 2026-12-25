@@ -20,41 +20,69 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
     require_post_csrf();
     $username = field('Username');
     $email = field('Email');
-    $password = field('Password');
-    $password2 = field('Password2');
+    $password = isset($_POST['Password']) && is_string($_POST['Password']) ? $_POST['Password'] : '';
+    $password2 = isset($_POST['Password2']) && is_string($_POST['Password2']) ? $_POST['Password2'] : '';
+    $emailNorm = normalize_email($email);
 
-    if (!preg_match('/^[A-Za-z0-9_]{3,30}$/', $username)) {
-        $errors[] = 'Username harus 3–30 karakter dan hanya berisi huruf, angka, atau garis bawah.';
+    $throttleBuckets = [['register-ip:' . client_ip(), 10, 900]];
+    if ($emailNorm !== '' && text_len($emailNorm) <= 150) {
+        $throttleBuckets[] = ['register-account:' . $emailNorm, 5, 900];
     }
-    if (!filter_var($email, FILTER_VALIDATE_EMAIL) || text_len($email) > 150) {
-        $errors[] = 'Masukkan alamat email yang valid.';
-    }
-    if (text_len($password) < 6) {
-        $errors[] = 'Password minimal 6 karakter.';
-    }
-    if (strlen($password) > 72) {
-        $errors[] = 'Password maksimal 72 byte.';
-    }
-    if ($password !== $password2) {
-        $errors[] = 'Konfirmasi password tidak cocok.';
-    }
+    if (!auth_throttle_consume_many($throttleBuckets)) {
+        $errors[] = 'Terlalu banyak percobaan pendaftaran. Coba lagi beberapa menit lagi.';
+    } else {
+        if (!preg_match('/^[A-Za-z0-9_]{3,30}$/', $username)) {
+            $errors[] = 'Username harus 3–30 karakter dan hanya berisi huruf, angka, atau garis bawah.';
+        }
+        if (!filter_var($emailNorm, FILTER_VALIDATE_EMAIL) || text_len($emailNorm) > 150) {
+            $errors[] = 'Masukkan alamat email yang valid.';
+        }
+        if (text_len($password) < 6) {
+            $errors[] = 'Password minimal 6 karakter.';
+        }
+        if (strlen($password) > 72) {
+            $errors[] = 'Password maksimal 72 byte.';
+        }
+        if ($password !== $password2) {
+            $errors[] = 'Konfirmasi password tidak cocok.';
+        }
 
-    if ($errors === []) {
-        $existing = row('SELECT ID FROM pengguna WHERE Username = ? OR Email = ? LIMIT 1', [$username, $email]);
-        if ($existing) {
-            $errors[] = 'Username atau email sudah digunakan.';
-        } else {
-            try {
-                exec_sql(
-                    'INSERT INTO pengguna (Username, Password, Email, Level) VALUES (?, ?, ?, ?)',
-                    [$username, password_hash($password, PASSWORD_DEFAULT), $email, 'user']
-                );
-                flash('Akun berhasil dibuat. Silakan masuk.');
-                redirect('auth/login.php');
-            } catch (mysqli_sql_exception $exception) {
-                if ((int) $exception->getCode() === 1062) {
-                    $errors[] = 'Username atau email sudah digunakan.';
-                } else {
+        if ($errors === []) {
+            $existing = row('SELECT ID FROM pengguna WHERE Username = ? OR Email = ? LIMIT 1', [$username, $emailNorm]);
+            if ($existing) {
+                $errors[] = 'Username atau email sudah digunakan.';
+            } else {
+                try {
+                    $passwordHash = password_hash($password, PASSWORD_DEFAULT);
+                    if (!is_string($passwordHash)) {
+                        throw new RuntimeException('Password gagal diproses.');
+                    }
+                    [$newUserId, $rawToken] = run_in_transaction(
+                        static function () use ($username, $passwordHash, $emailNorm): array {
+                            $newUserId = exec_sql(
+                                'INSERT INTO pengguna (Username, Password, Email, Level, email_verified_at) VALUES (?, ?, ?, ?, NULL)',
+                                [$username, $passwordHash, $emailNorm, 'user']
+                            );
+                            return [$newUserId, auth_token_issue($newUserId, 'verify_email', $emailNorm)];
+                        }
+                    );
+                    $_SESSION['verify_email'] = $emailNorm;
+                    $sent = send_verification_email($emailNorm, $rawToken);
+                    if ($sent) {
+                        flash('Akun berhasil dibuat. Periksa email Anda untuk tautan verifikasi sebelum masuk.');
+                    } else {
+                        flash('Akun berhasil dibuat, tetapi email verifikasi belum dapat dikirim. Gunakan halaman verifikasi untuk mengirim ulang.', 'error');
+                    }
+                    redirect('auth/verify.php');
+                } catch (mysqli_sql_exception $exception) {
+                    if ((int) $exception->getCode() === 1062) {
+                        $errors[] = 'Username atau email sudah digunakan.';
+                    } else {
+                        error_log('Pendaftaran gagal: ' . $exception->getMessage());
+                        $errors[] = 'Pendaftaran gagal. Silakan coba lagi.';
+                    }
+                } catch (Throwable $exception) {
+                    error_log('Pendaftaran gagal: ' . $exception->getMessage());
                     $errors[] = 'Pendaftaran gagal. Silakan coba lagi.';
                 }
             }

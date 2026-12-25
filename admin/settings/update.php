@@ -3,7 +3,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/../../app/bootstrap.php';
 boot();
-require_login('admin');
+$admin = require_login('admin');
 require_post_csrf();
 
 $qrisImage = '';
@@ -22,6 +22,7 @@ try {
     if ($currentQris !== '' && ($qrisImage !== '' || $removeQris)) {
         delete_upload($currentQris);
     }
+    audit_admin((int) $admin['id'], 'settings.update', 'settings', null, 'Memperbarui pengaturan situs.');
     flash('Pengaturan situs disimpan.');
 } catch (RuntimeException $exception) {
     if ($qrisImage !== '') {

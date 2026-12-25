@@ -3,7 +3,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/../../app/layout.php';
 boot();
-require_login('admin');
+$admin = require_login('admin');
 require_post_csrf();
 
 $idRaw = field('id');
@@ -26,7 +26,7 @@ $voucher = [
 ];
 
 try {
-    run_in_transaction(static function () use ($voucher, $voucherId): void {
+    $savedCode = run_in_transaction(static function () use ($voucher, $voucherId): string {
         $locked = row('SELECT id, used_count FROM vouchers WHERE id = ? LIMIT 1 FOR UPDATE', [$voucherId]);
         if (!$locked) {
             throw new RuntimeException('Voucher tidak ditemukan.');
@@ -50,7 +50,9 @@ try {
                 $voucherId,
             ]
         );
+        return (string) $valid['code'];
     });
+    audit_admin((int) $admin['id'], 'voucher.update', 'voucher', $voucherId, 'Memperbarui voucher #' . $voucherId . ' ("' . $savedCode . '").');
     flash('Voucher berhasil diperbarui.');
 } catch (RuntimeException|mysqli_sql_exception $exception) {
     $message = (int) $exception->getCode() === 1062

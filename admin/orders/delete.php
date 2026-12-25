@@ -14,6 +14,9 @@ if ($orderId < 1) {
     redirect('admin/orders/index.php');
 }
 $deleted = delete_order_with_proof($orderId, $user);
+if ($deleted) {
+    audit_admin((int) $user['id'], 'order.delete', 'order', $orderId, 'Menghapus pesanan #' . $orderId . '.');
+}
 if ($deleted && (int) ($_SESSION['last_order'] ?? 0) === $orderId) {
     unset($_SESSION['last_order'], $_SESSION['last_order_guest']);
 }

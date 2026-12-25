@@ -3,7 +3,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/../../app/layout.php';
 boot();
-require_login('admin');
+$admin = require_login('admin');
 require_post_csrf();
 
 $idRaw = field('id');
@@ -74,6 +74,7 @@ try {
     if ($newImage !== '') {
         delete_upload((string) ($existing['Image_path'] ?? ''));
     }
+    audit_admin((int) $admin['id'], 'product.update', 'product', $productId, 'Memperbarui produk "' . $product['nama'] . '" (#' . $productId . ').');
     flash('Produk berhasil diperbarui.');
     redirect('admin/products/index.php');
 } catch (RuntimeException|mysqli_sql_exception $exception) {

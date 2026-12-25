@@ -15,11 +15,30 @@ $dbConfig = [
 if ($dbConfig['user'] === '') {
     throw new RuntimeException('Konfigurasi database belum tersedia.');
 }
+$mailTransport = strtolower(trim((string) ($config['mail_transport'] ?? (getenv('UKLS_MAIL_TRANSPORT') ?: ''))));
+if (!in_array($mailTransport, ['mail', 'log'], true)) {
+    $mailHost = strtolower(trim((string) ($_SERVER['SERVER_NAME'] ?? 'localhost')));
+    $mailTransport = PHP_SAPI !== 'cli' && !in_array($mailHost, ['', 'localhost', '127.0.0.1', '::1'], true) ? 'mail' : 'log';
+}
+$mailFrom = $config['mail_from'] ?? (getenv('UKLS_MAIL_FROM') ?: '');
+$mailFrom = is_string($mailFrom) ? trim($mailFrom) : '';
+if ($mailFrom === '' || filter_var($mailFrom, FILTER_VALIDATE_EMAIL) === false) {
+    $mailFrom = 'no-reply@localhost';
+}
+$appUrl = $config['app_url'] ?? (getenv('UKLS_APP_URL') ?: '');
+$appUrl = is_string($appUrl) ? trim($appUrl) : '';
+if ($appUrl !== '' && (preg_match('~^https?://~i', $appUrl) !== 1 || filter_var($appUrl, FILTER_VALIDATE_URL) === false || strpbrk($appUrl, '?#') !== false)) {
+    $appUrl = '';
+}
+$appUrl = rtrim($appUrl, '/');
 define('DB_HOST', $dbConfig['host']);
 define('DB_USER', $dbConfig['user']);
 define('DB_PASS', $dbConfig['pass']);
 define('DB_NAME', $dbConfig['name']);
-unset($localConfig, $config, $dbConfig);
+define('MAIL_TRANSPORT', $mailTransport);
+define('MAIL_FROM', $mailFrom);
+define('APP_URL', $appUrl);
+unset($localConfig, $config, $dbConfig, $mailTransport, $mailHost, $mailFrom, $appUrl);
 
 function db(): mysqli
 {
@@ -133,6 +152,51 @@ function url(string $path = ''): string
     return $result;
 }
 
+function app_origin(): string
+{
+    static $origin = null;
+    if ($origin !== null) {
+        return $origin;
+    }
+    if (APP_URL !== '') {
+        $parts = parse_url(APP_URL);
+        if (is_array($parts) && isset($parts['scheme'], $parts['host'])) {
+            $origin = strtolower($parts['scheme']) . '://' . $parts['host'] . (isset($parts['port']) ? ':' . (int) $parts['port'] : '');
+            return $origin;
+        }
+    }
+    $secure = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
+        || (($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https');
+    $scheme = $secure ? 'https' : 'http';
+    $host = strtolower(trim((string) ($_SERVER['SERVER_NAME'] ?? 'localhost')));
+    if ($host === '' || (filter_var($host, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) === false
+        && filter_var($host, FILTER_VALIDATE_DOMAIN, FILTER_FLAG_HOSTNAME) === false)) {
+        $host = 'localhost';
+    }
+    $port = (int) ($_SERVER['SERVER_PORT'] ?? 0);
+    $defaultPort = $scheme === 'https' ? 443 : 80;
+    $origin = $scheme . '://' . $host . ($port > 0 && $port <= 65535 && $port !== $defaultPort ? ':' . $port : '');
+    return $origin;
+}
+
+function absolute_url(string $path = ''): string
+{
+    if (APP_URL === '') {
+        return app_origin() . url($path);
+    }
+    $relative = url($path);
+    $base = base_url();
+    if ($base !== '' && ($relative === $base || str_starts_with($relative, $base . '/'))) {
+        $relative = substr($relative, strlen($base));
+    }
+    return APP_URL . '/' . ltrim($relative, '/');
+}
+
+function normalize_email(string $email): string
+{
+    return strtolower(trim($email));
+}
+
 function redirect(string $path): never
 {
     $location = preg_match('~^https?://~i', $path) ? $path : url($path);
@@ -210,10 +274,16 @@ function current_user(): ?array
         return null;
     }
     $row = row(
-        'SELECT ID, Username, Email, Level, Tanggal_Register FROM pengguna WHERE ID = ? LIMIT 1',
+        'SELECT ID, Username, Email, Level, Tanggal_Register, email_verified_at, auth_version FROM pengguna WHERE ID = ? LIMIT 1',
         [(int) $id]
     );
     if (!$row) {
+        unset($_SESSION['user']);
+        return null;
+    }
+    $sessionVersion = $_SESSION['user']['auth_version'] ?? null;
+    if ((!is_int($sessionVersion) && !(is_string($sessionVersion) && ctype_digit($sessionVersion)))
+        || (int) $sessionVersion !== (int) $row['auth_version']) {
         unset($_SESSION['user']);
         return null;
     }
@@ -223,6 +293,8 @@ function current_user(): ?array
         'email' => $row['Email'] !== null ? (string) $row['Email'] : '',
         'level' => (string) $row['Level'],
         'joined' => (string) ($row['Tanggal_Register'] ?? ''),
+        'email_verified' => $row['email_verified_at'] !== null,
+        'auth_version' => (int) $row['auth_version'],
     ];
     return $user;
 }
@@ -426,6 +498,341 @@ function run_in_transaction(callable $callback): mixed
         } catch (Throwable) {
         }
         throw $exception;
+    }
+}
+
+function client_ip(): string
+{
+    $ip = trim((string) ($_SERVER['REMOTE_ADDR'] ?? 'unknown'));
+    return filter_var($ip, FILTER_VALIDATE_IP) !== false ? $ip : 'unknown';
+}
+
+function authenticate_session(int $userId, int $authVersion): void
+{
+    session_regenerate_id(true);
+    $_SESSION['user'] = ['id' => $userId, 'auth_version' => $authVersion];
+}
+
+function auth_throttle_consume_many(array $buckets): bool
+{
+    if ($buckets === []) {
+        return true;
+    }
+    $db = db();
+    $db->begin_transaction();
+    try {
+        $allowed = true;
+        foreach ($buckets as $bucket) {
+            $name = (string) ($bucket[0] ?? '');
+            $limit = (int) ($bucket[1] ?? 0);
+            $window = max(1, (int) ($bucket[2] ?? 900));
+            if ($name === '' || $limit < 1) {
+                $allowed = false;
+                continue;
+            }
+            $bucketKey = hash('sha256', $name);
+            $insert = stmt(
+                'INSERT IGNORE INTO auth_attempts (bucket_key, attempts, window_started_at) VALUES (?, 1, NOW())',
+                [$bucketKey]
+            );
+            $inserted = (int) $insert->affected_rows === 1;
+            $insert->close();
+            if ($inserted) {
+                $attempts = 1;
+            } else {
+                $state = row(
+                    'SELECT attempts, (TIMESTAMPDIFF(SECOND, window_started_at, NOW()) >= ?) AS expired
+                     FROM auth_attempts
+                     WHERE bucket_key = ?
+                     FOR UPDATE',
+                    [$window, $bucketKey]
+                );
+                if ($state !== null && (int) $state['expired'] === 1) {
+                    exec_sql(
+                        'UPDATE auth_attempts SET attempts = 1, window_started_at = NOW() WHERE bucket_key = ?',
+                        [$bucketKey]
+                    );
+                    $attempts = 1;
+                } else {
+                    exec_sql(
+                        'UPDATE auth_attempts SET attempts = attempts + 1 WHERE bucket_key = ?',
+                        [$bucketKey]
+                    );
+                    $attempts = (int) ($state['attempts'] ?? 0) + 1;
+                }
+            }
+            if ($attempts > $limit) {
+                $allowed = false;
+            }
+        }
+        $db->commit();
+    } catch (Throwable $exception) {
+        $db->rollback();
+        throw $exception;
+    }
+    if (random_int(1, 100) === 1) {
+        try {
+            exec_sql('DELETE FROM auth_attempts WHERE window_started_at < DATE_SUB(NOW(), INTERVAL 1 DAY) LIMIT 1000');
+        } catch (Throwable) {
+        }
+    }
+    return $allowed;
+}
+
+function auth_throttle_clear(string $bucket): void
+{
+    if ($bucket !== '') {
+        exec_sql('DELETE FROM auth_attempts WHERE bucket_key = ?', [hash('sha256', $bucket)]);
+    }
+}
+
+function auth_token_ttl(string $purpose): int
+{
+    return match ($purpose) {
+        'verify_email' => 86400,
+        'reset_password' => 3600,
+        default => throw new InvalidArgumentException('Tujuan token tidak dikenal.'),
+    };
+}
+
+function auth_token_issue(int $userId, string $purpose, string $email): string
+{
+    $ttl = auth_token_ttl($purpose);
+    $email = normalize_email($email);
+    if ($userId < 1 || $email === '' || filter_var($email, FILTER_VALIDATE_EMAIL) === false || text_len($email) > 150) {
+        throw new InvalidArgumentException('Penerima token tidak valid.');
+    }
+    $rawToken = bin2hex(random_bytes(32));
+    $tokenHash = hash('sha256', $rawToken);
+    exec_sql(
+        'UPDATE auth_tokens SET used_at = NOW() WHERE user_id = ? AND purpose = ? AND used_at IS NULL',
+        [$userId, $purpose]
+    );
+    exec_sql(
+        'INSERT INTO auth_tokens (user_id, purpose, email, token_hash, expires_at)
+         VALUES (?, ?, ?, ?, DATE_ADD(NOW(), INTERVAL ' . $ttl . ' SECOND))',
+        [$userId, $purpose, $email, $tokenHash]
+    );
+    if (random_int(1, 100) === 1) {
+        try {
+            exec_sql('DELETE FROM auth_tokens WHERE expires_at < DATE_SUB(NOW(), INTERVAL 1 DAY) LIMIT 1000');
+        } catch (Throwable) {
+        }
+    }
+    return $rawToken;
+}
+
+function auth_tokens_invalidate_user(int $userId, ?string $purpose = null): void
+{
+    if ($purpose === null) {
+        exec_sql('UPDATE auth_tokens SET used_at = NOW() WHERE user_id = ? AND used_at IS NULL', [$userId]);
+        return;
+    }
+    exec_sql(
+        'UPDATE auth_tokens SET used_at = NOW() WHERE user_id = ? AND purpose = ? AND used_at IS NULL',
+        [$userId, $purpose]
+    );
+}
+
+function auth_token_is_valid(string $rawToken, string $purpose): bool
+{
+    try {
+        auth_token_ttl($purpose);
+    } catch (InvalidArgumentException) {
+        return false;
+    }
+    if (preg_match('/\A[a-f0-9]{64}\z/', $rawToken) !== 1) {
+        return false;
+    }
+    $token = row(
+        'SELECT p.Email AS current_email, t.email AS token_email
+         FROM auth_tokens t
+         INNER JOIN pengguna p ON p.ID = t.user_id
+         WHERE t.token_hash = ?
+           AND t.purpose = ?
+           AND t.used_at IS NULL
+           AND t.expires_at > NOW()
+           AND t.email <> \'\'
+         LIMIT 1',
+        [hash('sha256', $rawToken), $purpose]
+    );
+    $currentEmail = normalize_email((string) ($token['current_email'] ?? ''));
+    $tokenEmail = normalize_email((string) ($token['token_email'] ?? ''));
+    return $currentEmail !== '' && hash_equals($tokenEmail, $currentEmail);
+}
+
+function auth_token_consume(string $rawToken, string $purpose, callable $callback): array
+{
+    if (preg_match('/\A[a-f0-9]{64}\z/', $rawToken) !== 1) {
+        return ['ok' => false, 'reason' => 'invalid'];
+    }
+    $tokenHash = hash('sha256', $rawToken);
+    try {
+        return run_in_transaction(static function () use ($tokenHash, $purpose, $callback): array {
+            $token = row(
+                'SELECT ID, user_id, purpose, email, used_at, (used_at IS NULL AND expires_at > NOW()) AS is_live
+                 FROM auth_tokens
+                 WHERE token_hash = ? AND purpose = ?
+                 LIMIT 1
+                 FOR UPDATE',
+                [$tokenHash, $purpose]
+            );
+            if ($token === null || (int) $token['is_live'] !== 1) {
+                return ['ok' => false, 'reason' => 'invalid'];
+            }
+            $user = row(
+                'SELECT ID, Username, Email, Level, auth_version, email_verified_at
+                 FROM pengguna
+                 WHERE ID = ?
+                 LIMIT 1
+                 FOR UPDATE',
+                [(int) $token['user_id']]
+            );
+            $currentEmail = normalize_email((string) ($user['Email'] ?? ''));
+            if ($user === null || $currentEmail === '' || !hash_equals(normalize_email((string) $token['email']), $currentEmail)) {
+                return ['ok' => false, 'reason' => 'invalid'];
+            }
+            $callback($user, $token);
+            exec_sql('UPDATE auth_tokens SET used_at = NOW() WHERE ID = ? AND used_at IS NULL', [(int) $token['ID']]);
+            return ['ok' => true, 'user' => $user];
+        });
+    } catch (Throwable $exception) {
+        error_log('Konsumsi token gagal: ' . $exception->getMessage());
+        return ['ok' => false, 'reason' => 'error'];
+    }
+}
+
+function auth_complete_verification(string $rawToken): array
+{
+    return auth_token_consume($rawToken, 'verify_email', static function (array $user): void {
+        exec_sql(
+            'UPDATE pengguna SET email_verified_at = COALESCE(email_verified_at, NOW()) WHERE ID = ?',
+            [(int) $user['ID']]
+        );
+    });
+}
+
+function auth_complete_password_reset(string $rawToken, string $newPassword): array
+{
+    if (text_len($newPassword) < 6 || strlen($newPassword) > 72) {
+        return ['ok' => false, 'reason' => 'password'];
+    }
+    $passwordHash = password_hash($newPassword, PASSWORD_DEFAULT);
+    if (!is_string($passwordHash)) {
+        return ['ok' => false, 'reason' => 'error'];
+    }
+    return auth_token_consume($rawToken, 'reset_password', static function (array $user) use ($passwordHash): void {
+        exec_sql(
+            'UPDATE pengguna
+             SET Password = ?, email_verified_at = COALESCE(email_verified_at, NOW()), auth_version = auth_version + 1
+             WHERE ID = ?',
+            [$passwordHash, (int) $user['ID']]
+        );
+        auth_tokens_invalidate_user((int) $user['ID']);
+    });
+}
+
+function auth_mail_log(string $to, string $subject, string $body): bool
+{
+    $dir = dirname(__DIR__) . '/storage/mail';
+    if (!is_dir($dir) && !@mkdir($dir, 0770, true) && !is_dir($dir)) {
+        error_log('Direktori log email tidak dapat dibuat: ' . $subject);
+        return false;
+    }
+    $path = $dir . '/' . gmdate('Ymd-His') . '-' . bin2hex(random_bytes(4)) . '.log';
+    $record = 'Date: ' . gmdate('c') . "\n"
+        . 'To: ' . $to . "\n"
+        . 'From: ' . MAIL_FROM . "\n"
+        . 'Subject: ' . $subject . "\n\n"
+        . $body . "\n";
+    $written = @file_put_contents($path, $record, LOCK_EX);
+    if ($written === false) {
+        error_log('Email gagal ditulis ke log: ' . $subject);
+        return false;
+    }
+    @chmod($path, 0640);
+    return true;
+}
+
+function auth_send_mail(string $to, string $subject, string $body): bool
+{
+    if (filter_var($to, FILTER_VALIDATE_EMAIL) === false) {
+        return false;
+    }
+    $subject = trim(str_replace(["\r", "\n"], ' ', $subject));
+    if (MAIL_TRANSPORT === 'log') {
+        return auth_mail_log($to, $subject, $body);
+    }
+    if (APP_URL === '') {
+        error_log('Pengiriman email memerlukan APP_URL yang valid.');
+        return false;
+    }
+    $headers = 'From: ' . MAIL_FROM . "\r\n"
+        . "MIME-Version: 1.0\r\n"
+        . "Content-Type: text/plain; charset=UTF-8\r\n"
+        . "Content-Transfer-Encoding: 8bit";
+    $sent = function_exists('mail') && @mail($to, $subject, $body, $headers);
+    if ($sent) {
+        return true;
+    }
+    auth_mail_log($to, $subject, $body);
+    error_log('Email gagal dikirim ke ' . $to);
+    return false;
+}
+
+function send_verification_email(string $to, string $rawToken): bool
+{
+    try {
+        $siteName = trim((string) site_setting('site_name', 'UKLS'));
+        $siteName = $siteName !== '' ? $siteName : 'UKLS';
+        $link = absolute_url('auth/verify.php?token=' . rawurlencode($rawToken));
+        $body = "Halo,\n\nTerima kasih telah mendaftar di {$siteName}. Verifikasi email Anda dengan membuka tautan berikut:\n\n"
+            . "{$link}\n\n"
+            . "Tautan berlaku selama 24 jam. Jika Anda tidak merasa membuat akun, abaikan email ini.\n";
+        return auth_send_mail($to, 'Verifikasi email - ' . $siteName, $body);
+    } catch (Throwable $exception) {
+        error_log('Email verifikasi gagal diproses: ' . $exception->getMessage());
+        return false;
+    }
+}
+
+function send_password_reset_email(string $to, string $rawToken): bool
+{
+    try {
+        $siteName = trim((string) site_setting('site_name', 'UKLS'));
+        $siteName = $siteName !== '' ? $siteName : 'UKLS';
+        $link = absolute_url('auth/reset.php?token=' . rawurlencode($rawToken));
+        $body = "Halo,\n\nKami menerima permintaan untuk mengatur ulang kata sandi akun {$siteName} Anda. Buka tautan berikut:\n\n"
+            . "{$link}\n\n"
+            . "Tautan berlaku selama 1 jam dan hanya dapat digunakan sekali. Jika Anda tidak meminta pengaturan ulang, abaikan email ini.\n";
+        return auth_send_mail($to, 'Atur ulang kata sandi - ' . $siteName, $body);
+    } catch (Throwable $exception) {
+        error_log('Email reset password gagal diproses: ' . $exception->getMessage());
+        return false;
+    }
+}
+
+function audit_admin(?int $adminId, string $action, string $entityType, ?int $entityId, string $summary): void
+{
+    try {
+        $summary = trim((string) preg_replace('/\s+/', ' ', $summary));
+        if (text_len($summary) > 500) {
+            $summary = function_exists('mb_substr') ? mb_substr($summary, 0, 500, 'UTF-8') : substr($summary, 0, 500);
+        }
+        exec_sql(
+            'INSERT INTO admin_audit_log (admin_id, action, entity_type, entity_id, summary, ip_address)
+             VALUES (?, ?, ?, ?, ?, ?)',
+            [
+                $adminId !== null && $adminId > 0 ? $adminId : null,
+                $action,
+                $entityType,
+                $entityId !== null && $entityId > 0 ? $entityId : null,
+                $summary,
+                client_ip(),
+            ]
+        );
+    } catch (Throwable $exception) {
+        error_log('Audit admin gagal ditulis: ' . $exception->getMessage());
     }
 }
 

@@ -9,7 +9,7 @@ $style = 'assets/css/admin/users.css';
 $idRaw = field('id', '', $_GET);
 $accountId = ctype_digit($idRaw) ? (int) $idRaw : 0;
 $account = $accountId > 0
-    ? row('SELECT ID, Username, Email, Level, Tanggal_Register FROM pengguna WHERE ID = ? LIMIT 1', [$accountId])
+    ? row('SELECT ID, Username, Email, Level, Tanggal_Register, email_verified_at FROM pengguna WHERE ID = ? LIMIT 1', [$accountId])
     : null;
 
 if (!$account) {
@@ -33,9 +33,10 @@ app_nav('users');
             <div>
                 <p class="eyebrow">Edit akun #<?= (int) $account['ID'] ?></p>
                 <h1><?= e($account['Username']) ?>.</h1>
-                <p>Perbarui identitas, level, atau kata sandi akun. Kata sandi lama tidak ditampilkan.</p>
+                <p>Perbarui identitas, level, atau kata sandi akun. Perubahan email, level, atau kata sandi memerlukan konfirmasi kata sandi Anda.</p>
             </div>
             <div class="page-head__actions">
+                <span class="badge <?= $account['email_verified_at'] !== null ? 'badge--selesai' : 'badge--pending' ?>"><?= $account['email_verified_at'] !== null ? 'Terverifikasi' : 'Belum terverifikasi' ?></span>
                 <span class="badge <?= $level === 'admin' ? 'badge--admin' : 'badge--user' ?>"><?= e($level !== '' ? $level : 'user') ?></span>
                 <?php if ($isSelf): ?>
                     <span class="badge badge--muted">Akun Anda</span>
@@ -50,7 +51,7 @@ app_nav('users');
                 <input type="hidden" name="id" value="<?= (int) $account['ID'] ?>">
                 <div class="form-section__head">
                     <h2>Informasi akun</h2>
-                    <p>Username dan email harus unik di antara semua pengguna.</p>
+                    <p>Username dan email harus unik. Mengubah email menandai akun belum terverifikasi, mengakhiri semua sesi, dan mengirim tautan verifikasi baru.</p>
                 </div>
                 <div class="form-grid">
                     <div class="field">
@@ -60,8 +61,8 @@ app_nav('users');
                     </div>
                     <div class="field">
                         <label for="email">Email</label>
-                        <input id="email" name="email" type="email" value="<?= e($account['Email'] ?? '') ?>" maxlength="150" autocomplete="off">
-                        <small>Boleh dikosongkan untuk akun lama.</small>
+                        <input id="email" name="email" type="email" value="<?= e($account['Email'] ?? '') ?>" maxlength="150" autocomplete="off"<?= (string) ($account['Email'] ?? '') !== '' ? ' required' : '' ?>>
+                        <small><?= (string) ($account['Email'] ?? '') !== '' ? 'Email tidak dapat dikosongkan.' : 'Akun lama tanpa email dapat diisi alamat email baru.' ?></small>
                     </div>
                     <div class="field">
                         <label for="level">Level</label>
@@ -83,6 +84,11 @@ app_nav('users');
                         <label for="password">Kata sandi baru</label>
                         <input id="password" name="password" type="password" minlength="6" maxlength="72" autocomplete="new-password">
                         <small>Kosongkan jika kata sandi tidak diubah. Minimal 6 karakter.</small>
+                    </div>
+                    <div class="field field--full">
+                        <label for="current_password">Kata sandi Anda saat ini</label>
+                        <input id="current_password" name="current_password" type="password" autocomplete="current-password">
+                        <small>Wajib diisi untuk mengubah email, level, atau kata sandi pengguna.</small>
                     </div>
                 </div>
                 <div class="form-actions">

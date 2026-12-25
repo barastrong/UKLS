@@ -3,7 +3,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/../../app/layout.php';
 boot();
-require_login('admin');
+$admin = require_login('admin');
 $style = 'assets/css/admin/product-form.css';
 
 $voucher = [
@@ -35,7 +35,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
     ];
     try {
         $data = voucher_input($voucher);
-        exec_sql(
+        $newVoucherId = exec_sql(
             'INSERT INTO vouchers (code, discount_type, discount_value, max_discount, min_order, quota, starts_at, expires_at, is_active)
              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
             [
@@ -50,6 +50,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                 $data['is_active'],
             ]
         );
+        audit_admin((int) $admin['id'], 'voucher.create', 'voucher', $newVoucherId, 'Menambah voucher "' . $data['code'] . '" (#' . $newVoucherId . ').');
         flash('Voucher berhasil ditambahkan.');
         redirect('admin/vouchers/index.php');
     } catch (RuntimeException|mysqli_sql_exception $exception) {

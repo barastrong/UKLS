@@ -3,7 +3,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/../../app/layout.php';
 boot();
-require_login('admin');
+$admin = require_login('admin');
 $style = 'assets/css/admin/product-form.css';
 
 $product = [
@@ -34,7 +34,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
         if ($imagePath === '') {
             throw new RuntimeException('Gambar produk wajib diunggah.');
         }
-        run_in_transaction(static function () use ($product, $config, $imagePath): void {
+        $newProductId = run_in_transaction(static function () use ($product, $config, $imagePath): int {
             $newProductId = exec_sql(
                 'INSERT INTO images (Nama, Penjelasan, Image_path, Price, Penjelasan0, display, display2, display3, Penjelasan2, Penjelasan3, Penjelasan4)
                  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
@@ -56,8 +56,10 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                 throw new RuntimeException('Produk gagal disimpan.');
             }
             save_product_configuration($newProductId, $config);
+            return $newProductId;
         });
         catalog_cache_forget();
+        audit_admin((int) $admin['id'], 'product.create', 'product', $newProductId, 'Menambah produk "' . $product['nama'] . '" (#' . $newProductId . ').');
         flash('Produk berhasil ditambahkan.');
         redirect('admin/products/index.php');
     } catch (RuntimeException|mysqli_sql_exception $exception) {
