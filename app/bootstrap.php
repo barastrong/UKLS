@@ -16,12 +16,40 @@ if ($dbConfig['user'] === '') {
     throw new RuntimeException('Konfigurasi database belum tersedia.');
 }
 $mailTransport = strtolower(trim((string) ($config['mail_transport'] ?? (getenv('UKLS_MAIL_TRANSPORT') ?: ''))));
-if (!in_array($mailTransport, ['mail', 'log'], true)) {
+if (!in_array($mailTransport, ['mail', 'smtp', 'log'], true)) {
     $mailHost = strtolower(trim((string) ($_SERVER['SERVER_NAME'] ?? 'localhost')));
     $mailTransport = PHP_SAPI !== 'cli' && !in_array($mailHost, ['', 'localhost', '127.0.0.1', '::1'], true) ? 'mail' : 'log';
 }
+$smtpHost = trim((string) ($config['smtp_host'] ?? (getenv('UKLS_SMTP_HOST') ?: '')));
+if ($smtpHost !== '' && preg_match('/[\x00-\x20\x7f\/\\\\@?#]/', $smtpHost)) {
+    $smtpHost = '';
+}
+$smtpPortRaw = trim((string) ($config['smtp_port'] ?? (getenv('UKLS_SMTP_PORT') ?: '')));
+if ($smtpPortRaw === '') {
+    $smtpPort = 587;
+} elseif (ctype_digit($smtpPortRaw) && (int) $smtpPortRaw >= 1 && (int) $smtpPortRaw <= 65535) {
+    $smtpPort = (int) $smtpPortRaw;
+} else {
+    $smtpPort = 0;
+}
+$smtpSecure = strtolower(trim((string) ($config['smtp_secure'] ?? (getenv('UKLS_SMTP_SECURE') ?: ''))));
+if ($smtpSecure === '') {
+    $smtpSecure = $smtpPort === 465 ? 'ssl' : 'tls';
+} elseif (!in_array($smtpSecure, ['tls', 'ssl', 'none'], true)) {
+    $smtpSecure = 'invalid';
+}
+$smtpUser = $config['smtp_user'] ?? (getenv('UKLS_SMTP_USER') ?: '');
+$smtpUser = is_string($smtpUser) ? trim($smtpUser) : '';
+$smtpPass = $config['smtp_pass'] ?? (getenv('UKLS_SMTP_PASS') ?: '');
+$smtpPass = is_string($smtpPass) ? $smtpPass : '';
+$smtpCafile = $config['smtp_cafile'] ?? (getenv('UKLS_SMTP_CAFILE') ?: '');
+$smtpCafile = is_string($smtpCafile) ? trim($smtpCafile) : '';
 $mailFrom = $config['mail_from'] ?? (getenv('UKLS_MAIL_FROM') ?: '');
 $mailFrom = is_string($mailFrom) ? trim($mailFrom) : '';
+if (($mailFrom === '' || filter_var($mailFrom, FILTER_VALIDATE_EMAIL) === false)
+    && $smtpUser !== '' && filter_var($smtpUser, FILTER_VALIDATE_EMAIL) !== false) {
+    $mailFrom = $smtpUser;
+}
 if ($mailFrom === '' || filter_var($mailFrom, FILTER_VALIDATE_EMAIL) === false) {
     $mailFrom = 'no-reply@localhost';
 }
@@ -37,8 +65,14 @@ define('DB_PASS', $dbConfig['pass']);
 define('DB_NAME', $dbConfig['name']);
 define('MAIL_TRANSPORT', $mailTransport);
 define('MAIL_FROM', $mailFrom);
+define('SMTP_HOST', $smtpHost);
+define('SMTP_PORT', $smtpPort);
+define('SMTP_SECURE', $smtpSecure);
+define('SMTP_USER', $smtpUser);
+define('SMTP_PASS', $smtpPass);
+define('SMTP_CAFILE', $smtpCafile);
 define('APP_URL', $appUrl);
-unset($localConfig, $config, $dbConfig, $mailTransport, $mailHost, $mailFrom, $appUrl);
+unset($localConfig, $config, $dbConfig, $mailTransport, $mailHost, $mailFrom, $smtpHost, $smtpPortRaw, $smtpPort, $smtpSecure, $smtpUser, $smtpPass, $smtpCafile, $appUrl);
 
 function db(): mysqli
 {
@@ -754,6 +788,202 @@ function auth_mail_log(string $to, string $subject, string $body): bool
     return true;
 }
 
+function auth_smtp_read_response($socket): array
+{
+    $lines = [];
+    while (count($lines) < 100) {
+        $line = @fgets($socket, 4096);
+        if ($line === false || !str_ends_with($line, "\n")) {
+            return [0, 'Respons SMTP tidak lengkap atau timeout.'];
+        }
+        $line = rtrim($line, "\r\n");
+        $lines[] = $line;
+        if (strlen($line) < 3 || !ctype_digit(substr($line, 0, 3))) {
+            return [0, 'Respons SMTP tidak valid.'];
+        }
+        if (strlen($line) === 3 || $line[3] !== '-') {
+            return [(int) substr($line, 0, 3), implode("\n", $lines)];
+        }
+    }
+    return [0, 'Respons SMTP terlalu panjang.'];
+}
+
+function auth_smtp_write_all($socket, string $data): bool
+{
+    $length = strlen($data);
+    $offset = 0;
+    while ($offset < $length) {
+        $written = @fwrite($socket, substr($data, $offset));
+        if ($written === false || $written === 0) {
+            return false;
+        }
+        $offset += $written;
+    }
+    return true;
+}
+
+function auth_smtp_command($socket, string $command, array $expectedCodes, string $label): array
+{
+    if (!auth_smtp_write_all($socket, $command . "\r\n")) {
+        error_log('SMTP: gagal mengirim perintah ' . $label . '.');
+        return [false, ''];
+    }
+    [$code, $text] = auth_smtp_read_response($socket);
+    if (!in_array($code, $expectedCodes, true)) {
+        error_log('SMTP ' . $label . ' gagal (' . $code . '): ' . substr(str_replace(["\r", "\n"], ' ', $text), 0, 300));
+        return [false, $text];
+    }
+    return [true, $text];
+}
+
+function auth_smtp_send(string $to, string $subject, string $body): bool
+{
+    if (SMTP_HOST === '' || SMTP_PORT < 1 || !in_array(SMTP_SECURE, ['tls', 'ssl', 'none'], true)) {
+        error_log('Konfigurasi SMTP belum lengkap atau tidak valid.');
+        return false;
+    }
+    if (filter_var(MAIL_FROM, FILTER_VALIDATE_EMAIL) === false) {
+        error_log('Alamat pengirim email tidak valid.');
+        return false;
+    }
+    $host = trim(SMTP_HOST, '[]');
+    $isLoopback = in_array(strtolower($host), ['localhost', '127.0.0.1', '::1'], true);
+    if (SMTP_USER !== '' && SMTP_PASS === '') {
+        error_log('Password SMTP belum diatur.');
+        return false;
+    }
+    if (SMTP_USER !== '' && SMTP_SECURE === 'none' && !$isLoopback) {
+        error_log('Kredensial SMTP hanya diizinkan melalui TLS atau loopback.');
+        return false;
+    }
+    $socketHost = str_contains($host, ':') ? '[' . $host . ']' : $host;
+    $sslOptions = [
+        'verify_peer' => true,
+        'verify_peer_name' => true,
+        'peer_name' => $host,
+        'SNI_enabled' => true,
+    ];
+    if (SMTP_CAFILE !== '') {
+        if (!is_file(SMTP_CAFILE) || !is_readable(SMTP_CAFILE)) {
+            error_log('Berkas CA SMTP tidak dapat dibaca.');
+            return false;
+        }
+        $sslOptions['cafile'] = SMTP_CAFILE;
+    }
+    $context = stream_context_create(['ssl' => $sslOptions]);
+    $remote = (SMTP_SECURE === 'ssl' ? 'ssl://' : 'tcp://') . $socketHost . ':' . SMTP_PORT;
+    $errno = 0;
+    $errstr = '';
+    $socket = @stream_socket_client($remote, $errno, $errstr, 10, STREAM_CLIENT_CONNECT, $context);
+    if (!is_resource($socket)) {
+        error_log('Koneksi SMTP gagal: ' . $errstr . ' (' . $errno . ')');
+        return false;
+    }
+    stream_set_timeout($socket, 10);
+    try {
+        [$code, $response] = auth_smtp_read_response($socket);
+        if ($code !== 220) {
+            error_log('Salam awal SMTP gagal (' . $code . '): ' . substr($response, 0, 300));
+            return false;
+        }
+        $appHost = parse_url(APP_URL, PHP_URL_HOST);
+        $ehloName = preg_replace('/[^A-Za-z0-9.-]/', '', is_string($appHost) ? $appHost : '');
+        $ehloName = is_string($ehloName) && $ehloName !== '' ? $ehloName : 'localhost';
+        [$ok, $response] = auth_smtp_command($socket, 'EHLO ' . $ehloName, [250], 'EHLO');
+        if (!$ok) {
+            return false;
+        }
+        if (SMTP_SECURE === 'tls') {
+            if (preg_match('/(?:^|\n)250[ -][^\n]*\bSTARTTLS\b/i', $response) !== 1) {
+                error_log('SMTP: server tidak menawarkan STARTTLS.');
+                return false;
+            }
+            [$ok] = auth_smtp_command($socket, 'STARTTLS', [220], 'STARTTLS');
+            if (!$ok) {
+                return false;
+            }
+            $cryptoMethod = STREAM_CRYPTO_METHOD_TLSv1_2_CLIENT;
+            if (defined('STREAM_CRYPTO_METHOD_TLSv1_3_CLIENT')) {
+                $cryptoMethod |= STREAM_CRYPTO_METHOD_TLSv1_3_CLIENT;
+            }
+            if (@stream_socket_enable_crypto($socket, true, $cryptoMethod) !== true) {
+                error_log('SMTP: negosiasi TLS gagal.');
+                return false;
+            }
+            [$ok, $response] = auth_smtp_command($socket, 'EHLO ' . $ehloName, [250], 'EHLO setelah STARTTLS');
+            if (!$ok) {
+                return false;
+            }
+        }
+        if (SMTP_USER !== '') {
+            if (preg_match('/(?:^|\n)250[ -][^\n]*\bAUTH[ =][^\n]*\bLOGIN\b/i', $response) === 1) {
+                [$ok] = auth_smtp_command($socket, 'AUTH LOGIN', [334], 'AUTH LOGIN');
+                if (!$ok) {
+                    return false;
+                }
+                [$ok] = auth_smtp_command($socket, base64_encode(SMTP_USER), [334], 'AUTH username');
+                if (!$ok) {
+                    return false;
+                }
+                [$ok] = auth_smtp_command($socket, base64_encode(SMTP_PASS), [235], 'AUTH password');
+                if (!$ok) {
+                    return false;
+                }
+            } elseif (preg_match('/(?:^|\n)250[ -][^\n]*\bAUTH[ =][^\n]*\bPLAIN\b/i', $response) === 1) {
+                [$ok] = auth_smtp_command($socket, 'AUTH PLAIN ' . base64_encode("\0" . SMTP_USER . "\0" . SMTP_PASS), [235], 'AUTH PLAIN');
+                if (!$ok) {
+                    return false;
+                }
+            } else {
+                error_log('SMTP: server tidak menawarkan AUTH LOGIN atau PLAIN.');
+                return false;
+            }
+        }
+        [$ok] = auth_smtp_command($socket, 'MAIL FROM:<' . MAIL_FROM . '>', [250], 'MAIL FROM');
+        if (!$ok) {
+            return false;
+        }
+        [$ok] = auth_smtp_command($socket, 'RCPT TO:<' . $to . '>', [250, 251], 'RCPT TO');
+        if (!$ok) {
+            return false;
+        }
+        [$ok] = auth_smtp_command($socket, 'DATA', [354], 'DATA');
+        if (!$ok) {
+            return false;
+        }
+        $domain = preg_replace('/[^A-Za-z0-9.-]/', '', is_string($appHost) ? $appHost : '');
+        $domain = is_string($domain) && $domain !== '' ? $domain : 'localhost';
+        $headers = [
+            'Date: ' . date(DATE_RFC2822),
+            'From: ' . MAIL_FROM,
+            'To: ' . $to,
+            'Subject: =?UTF-8?B?' . base64_encode($subject) . '?=',
+            'Message-ID: <' . bin2hex(random_bytes(16)) . '@' . $domain . '>',
+            'MIME-Version: 1.0',
+            'Content-Type: text/plain; charset=UTF-8',
+            'Content-Transfer-Encoding: 8bit',
+        ];
+        $normalizedBody = str_replace(["\r\n", "\r"], "\n", $body);
+        $normalizedBody = str_replace("\n", "\r\n", $normalizedBody);
+        $normalizedBody = preg_replace('/^\./m', '..', $normalizedBody) ?? $normalizedBody;
+        $normalizedBody = rtrim($normalizedBody, "\r\n") . "\r\n";
+        $message = implode("\r\n", $headers) . "\r\n\r\n" . $normalizedBody . ".\r\n";
+        if (!auth_smtp_write_all($socket, $message)) {
+            error_log('SMTP: gagal mengirim isi email.');
+            return false;
+        }
+        [$code, $response] = auth_smtp_read_response($socket);
+        if ($code !== 250) {
+            error_log('SMTP DATA ditolak (' . $code . '): ' . substr($response, 0, 300));
+            return false;
+        }
+        @fwrite($socket, "QUIT\r\n");
+        return true;
+    } finally {
+        @fclose($socket);
+    }
+}
+
 function auth_send_mail(string $to, string $subject, string $body): bool
 {
     if (filter_var($to, FILTER_VALIDATE_EMAIL) === false) {
@@ -765,6 +995,14 @@ function auth_send_mail(string $to, string $subject, string $body): bool
     }
     if (APP_URL === '') {
         error_log('Pengiriman email memerlukan APP_URL yang valid.');
+        return false;
+    }
+    if (MAIL_TRANSPORT === 'smtp') {
+        if (auth_smtp_send($to, $subject, $body)) {
+            return true;
+        }
+        auth_mail_log($to, $subject, $body);
+        error_log('Email gagal dikirim via SMTP ke ' . $to);
         return false;
     }
     $headers = 'From: ' . MAIL_FROM . "\r\n"

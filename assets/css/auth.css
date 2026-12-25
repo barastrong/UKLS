@@ -165,15 +165,24 @@
     line-height: 1.6;
 }
 
-.auth-footer a {
+.auth-footer a,
+.auth-forgot a {
     color: var(--ink);
     font-weight: 600;
     text-decoration: underline;
     text-underline-offset: 3px;
 }
 
-.auth-footer a:hover {
+.auth-footer a:hover,
+.auth-forgot a:hover {
     color: var(--ink-soft);
+}
+
+.auth-forgot {
+    margin: 0;
+    text-align: right;
+    font-size: 0.8125rem;
+    line-height: 1.5;
 }
 
 @media (max-width: 900px) {

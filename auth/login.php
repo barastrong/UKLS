@@ -48,10 +48,11 @@ doc_head('Masuk', 'auth-page', 'assets/css/auth.css');
                 <div class="field">
                     <label for="pass">Password</label>
                     <input type="password" id="pass" name="Password" autocomplete="current-password" required>
+                    <p class="auth-forgot"><a href="<?= e(url('auth/forgot.php')) ?>">Lupa password?</a></p>
                 </div>
                 <button class="btn btn--block" type="submit">Masuk</button>
             </form>
-            <p class="auth-footer">Belum punya akun? <a href="<?= e(url('auth/register.php')) ?>">Daftar sekarang</a><br><a href="<?= e(url('auth/forgot.php')) ?>">Lupa password?</a></p>
+            <p class="auth-footer">Belum punya akun? <a href="<?= e(url('auth/register.php')) ?>">Daftar sekarang</a></p>
             <p class="auth-footer"><a href="<?= e(url('user/catalog.php')) ?>">Top up tanpa akun &rarr;</a></p>
         </div>
     </section>
