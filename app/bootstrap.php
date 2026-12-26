@@ -1995,6 +1995,77 @@ function transition_order_status(int $orderId, string $toStatus, string $actorTy
     });
 }
 
+function order_sla_overdue(array $order, ?int $now = null): bool
+{
+    if ($now === null) {
+        $dbNow = row('SELECT NOW() AS now_time');
+        $now = strtotime((string) ($dbNow['now_time'] ?? ''));
+        if ($now === false) {
+            return false;
+        }
+    }
+    [$column, $seconds] = match (order_status_key($order['status'] ?? null)) {
+        'menunggu_verifikasi' => ['payment_proof_at', 3600],
+        'diproses' => ['verified_at', 86400],
+        default => [null, 0],
+    };
+    if ($column === null || empty($order[$column])) {
+        return false;
+    }
+    $timestamp = strtotime((string) $order[$column]);
+    return $timestamp !== false && $timestamp <= $now - $seconds;
+}
+
+function order_notification_email(array $order): string
+{
+    $raw = ($order['ID'] ?? null) !== null ? ($order['account_email'] ?? '') : ($order['Email'] ?? '');
+    $email = normalize_email((string) $raw);
+    return filter_var($email, FILTER_VALIDATE_EMAIL) !== false ? $email : '';
+}
+
+function send_order_status_email(int $orderId): bool
+{
+    try {
+        $order = row(
+            'SELECT t.*, p.Email AS account_email
+             FROM topup t
+             LEFT JOIN pengguna p ON p.ID = t.ID
+             WHERE t.ID_TOPUP = ? LIMIT 1',
+            [$orderId]
+        );
+        if (!$order || ($to = order_notification_email($order)) === '') {
+            return false;
+        }
+        $siteName = trim((string) site_setting('site_name', 'UKLS'));
+        $siteName = $siteName !== '' ? $siteName : 'UKLS';
+        $statusLabel = order_status_label($order['status'] ?? null);
+        $orderNumber = (int) $order['ID_TOPUP'];
+        $isAccount = ($order['ID'] ?? null) !== null;
+        $product = trim((string) ($order['Nama'] ?? ''));
+        $variant = order_variant_label($order);
+        $invoice = trim((string) ($order['invoice_code'] ?? ''));
+        $note = trim((string) ($order['payment_note'] ?? ''));
+        $link = absolute_url($isAccount ? 'user/orders/index.php' : 'user/checkout/lookup.php');
+        $body = "Halo,\n\nStatus pesanan Anda di {$siteName} telah diperbarui.\n\n"
+            . "Nomor pesanan: #{$orderNumber}\n"
+            . 'Invoice: ' . ($invoice !== '' ? $invoice : '-') . "\n"
+            . 'Produk: ' . ($product !== '' ? $product : '-') . ' - ' . $variant . "\n"
+            . "Status: {$statusLabel}\n";
+        if ($note !== '') {
+            $body .= "Catatan: {$note}\n";
+        }
+        $body .= "\n{$link}\n\n";
+        $body .= $isAccount
+            ? "Buka halaman pesanan setelah masuk ke akun Anda untuk melihat detail terbaru.\n\n"
+            : "Buka halaman cek pesanan, lalu masukkan nomor pesanan dan email yang Anda gunakan saat memesan.\n\n";
+        $body .= "Jika Anda tidak merasa melakukan pemesanan, abaikan email ini.\n";
+        return auth_send_mail($to, 'Status pesanan #' . $orderNumber . ' - ' . $siteName, $body);
+    } catch (Throwable $exception) {
+        error_log('Email status pesanan gagal diproses: ' . $exception->getMessage());
+        return false;
+    }
+}
+
 function payment_proof_dir(): string
 {
     return dirname(__DIR__) . '/storage/payment-proofs';

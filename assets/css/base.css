@@ -118,6 +118,12 @@
     color: #A5F3FC;
 }
 
+:root[data-theme='dark'] .badge--overdue {
+    border-color: #9A3412;
+    background: #3A1D0B;
+    color: #FDBA74;
+}
+
 :root[data-theme='dark'] .btn--danger:hover {
     color: #450A0A;
 }
@@ -1474,6 +1480,12 @@ h4 {
     border-color: var(--line);
     background: var(--bg-deep);
     color: var(--muted);
+}
+
+.badge--overdue {
+    border-color: #FDBA74;
+    background: #FFF7ED;
+    color: #C2410C;
 }
 
 .order-proof {

@@ -258,7 +258,7 @@
         const entries = rows.map((row) => ({
             row,
             text: normalize(row.dataset.filterText || row.textContent),
-            status: row.dataset.filterStatus || ''
+            statuses: (row.dataset.filterStatus || '').trim().split(/\s+/).filter(Boolean)
         }));
         let activeStatus = '';
         let page = 1;
@@ -268,7 +268,7 @@
         const apply = (resetPage = false) => {
             if (resetPage) page = 1;
             const query = normalize(search.value);
-            matched = entries.filter((entry) => (activeStatus === '' || entry.status === activeStatus)
+            matched = entries.filter((entry) => (activeStatus === '' || entry.statuses.includes(activeStatus))
                 && (query === '' || entry.text.includes(query)));
             totalPages = Math.max(1, Math.ceil(matched.length / pageSize));
             page = Math.min(page, totalPages);

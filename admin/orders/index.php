@@ -8,6 +8,8 @@ require_login('admin');
 $style = ['assets/css/user/orders.css', 'assets/css/admin/orders.css'];
 expire_stale_orders();
 $statuses = order_statuses();
+$dbNow = row('SELECT NOW() AS now_time');
+$now = strtotime((string) ($dbNow['now_time'] ?? '')) ?: null;
 $orders = rows(
     'SELECT t.*, p.Username
      FROM topup t
@@ -52,10 +54,11 @@ app_nav('orders');
                     <input id="admin-orders-search" type="search" placeholder="Cari invoice, game, atau akun" data-table-search autocomplete="off">
                 </div>
                 <p class="list-tools__count" data-table-count aria-live="polite"><?= count($orders) ?> pesanan</p>
-                <div class="filter-group" role="group" aria-label="Filter status pesanan">
-                    <span class="filter-label">Status</span>
+                <div class="filter-group" role="group" aria-label="Filter status atau SLA pesanan">
+                    <span class="filter-label">Filter</span>
                     <div class="filter-pills">
                         <button class="filter-pill is-active" type="button" data-table-status="" aria-pressed="true">Semua</button>
+                        <button class="filter-pill" type="button" data-table-status="overdue" aria-pressed="false">Lewat SLA</button>
                         <?php foreach ($statuses as $key => $label): ?>
                             <button class="filter-pill" type="button" data-table-status="<?= e($key) ?>" aria-pressed="false"><?= e($label) ?></button>
                         <?php endforeach; ?>
@@ -89,6 +92,8 @@ app_nav('orders');
                                 $username = (string) ($order['Username'] ?? '');
                                 $isGuest = $order['ID'] === null;
                                 $statusKey = order_status_key($order['status'] ?? null);
+                                $overdue = order_sla_overdue($order, $now);
+                                $filterStatus = $overdue ? $statusKey . ' overdue' : $statusKey;
                                 $actions = order_admin_actions($statusKey);
                                 $voucherCode = trim((string) ($order['voucher_code'] ?? ''));
                                 $discountAmount = order_discount_amount($order);
@@ -110,7 +115,7 @@ app_nav('orders');
                                 }
                                 $filterText = implode(' ', $filterParts);
                                 ?>
-                                <tr data-table-row data-filter-status="<?= e($statusKey) ?>" data-filter-text="<?= e($filterText) ?>">
+                                <tr data-table-row data-filter-status="<?= e($filterStatus) ?>" data-filter-text="<?= e($filterText) ?>">
                                     <td>
                                         <span class="cell-mono cell-strong">#<?= $orderId ?></span>
                                         <span class="order-date"><?= e(tgl($order['Tanggal_Pembelian'] ?? null)) ?></span>
@@ -154,6 +159,9 @@ app_nav('orders');
                                     <td>
                                         <div class="order-status">
                                             <span class="badge badge--<?= e($statusKey) ?>"><?= e($statuses[$statusKey]) ?></span>
+                                            <?php if ($overdue): ?>
+                                                <span class="badge badge--overdue" title="Menunggu verifikasi lebih dari 1 jam atau diproses lebih dari 24 jam.">Lewat SLA</span>
+                                            <?php endif; ?>
                                             <?php if (!empty($order['payment_note'])): ?>
                                                 <p class="order-note"><?= e($order['payment_note']) ?></p>
                                             <?php endif; ?>
@@ -191,7 +199,7 @@ app_nav('orders');
                     <p>Coba kata kunci lain atau ubah filter status.</p>
                     <button class="btn btn--ghost btn--sm" type="button" data-table-reset>Reset filter</button>
                 </div>
-                <p class="table-foot">Status pesanan mengikuti alur pembayaran dan tercatat di riwayat. Menghapus pesanan bersifat permanen dan berlaku untuk semua akun.</p>
+                <p class="table-foot">Pesanan berstatus Menunggu verifikasi lebih dari 1 jam atau Diproses lebih dari 24 jam ditandai Lewat SLA. Menghapus pesanan bersifat permanen dan berlaku untuk semua akun.</p>
             </section>
         <?php endif; ?>
     </div>

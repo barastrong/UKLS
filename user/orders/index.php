@@ -10,7 +10,11 @@ $base = $user['level'] === 'admin' ? 'admin' : 'user';
 
 expire_stale_orders();
 $orders = rows(
-    'SELECT * FROM topup WHERE ID = ? ORDER BY Tanggal_Pembelian DESC, ID_TOPUP DESC',
+    'SELECT t.*, (i.ID_PIC IS NOT NULL) AS product_available
+     FROM topup t
+     LEFT JOIN images i ON i.ID_PIC = t.ID_PIC
+     WHERE t.ID = ?
+     ORDER BY t.Tanggal_Pembelian DESC, t.ID_TOPUP DESC',
     [(int) $user['id']]
 );
 $total = 0.0;
@@ -97,6 +101,10 @@ app_nav('orders');
                                     $filterParts[] = $account['label'] . ' ' . $account['value'];
                                 }
                                 $filterText = implode(' ', $filterParts);
+                                $canReorder = (int) ($order['product_available'] ?? 0) === 1
+                                    && in_array($statusKey, ['selesai', 'gagal', 'dibatalkan', 'kedaluwarsa'], true);
+                                $reorderUrl = url($base . '/checkout/index.php?id=' . (int) $order['ID_PIC']
+                                    . ((int) ($order['variant_id'] ?? 0) > 0 ? '&variant_id=' . (int) $order['variant_id'] : ''));
                                 ?>
                                 <tr data-table-row data-filter-status="<?= e($statusKey) ?>" data-filter-text="<?= e($filterText) ?>">
                                     <td>
@@ -153,6 +161,9 @@ app_nav('orders');
                                     </td>
                                     <td>
                                         <div class="order-actions">
+                                            <?php if ($canReorder): ?>
+                                                <a class="btn btn--sm" href="<?= e($reorderUrl) ?>">Pesan lagi</a>
+                                            <?php endif; ?>
                                             <a class="btn btn--ghost btn--sm" href="<?= e(url($base . '/receipt/index.php?id=' . $orderId)) ?>">Struk</a>
                                             <form class="inline-form" action="<?= e(url($base . '/orders/delete.php')) ?>" method="post">
                                                 <?= csrf_field() ?>

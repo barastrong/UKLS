@@ -24,6 +24,7 @@ if (!array_key_exists($status, $statuses)) {
 $result = transition_order_status($orderId, $status, 'admin', (int) $admin['id'], $note);
 if ($result['ok'] ?? false) {
     audit_admin((int) $admin['id'], 'order.status', 'order', $orderId, 'Mengubah status pesanan #' . $orderId . ' menjadi "' . $statuses[$status] . '".');
+    send_order_status_email($orderId);
     flash('Status pesanan #' . $orderId . ' disimpan: ' . $statuses[$status] . '.');
 } else {
     flash(order_transition_error_message((string) ($result['reason'] ?? '')), 'error');

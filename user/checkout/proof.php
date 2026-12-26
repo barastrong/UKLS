@@ -69,6 +69,9 @@ try {
         flash(order_transition_error_message((string) ($result['reason'] ?? '')), 'error');
         redirect($redirectPath);
     }
+    if ($user !== null) {
+        send_order_status_email($orderId);
+    }
     flash('Bukti pembayaran terkirim. Pesanan menunggu verifikasi admin.');
 } catch (RuntimeException $exception) {
     if ($filename !== null) {
